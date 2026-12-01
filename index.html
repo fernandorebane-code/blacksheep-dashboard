@@ -512,8 +512,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div class="kpi-card"><div class="kpi-label">Total do Mes</div><div class="kpi-value" id="kpiFaturamento">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Receita Totalpass</div><div class="kpi-value" id="kpiTotalpass">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Receita Gympass</div><div class="kpi-value" id="kpiGympass">--</div></div>
-      <div class="kpi-card"><div class="kpi-label">Receita Planos Fechados</div><div class="kpi-value" id="kpiPlanos">--</div></div>
-      <div class="kpi-card"><div class="kpi-label">Planos: entra este mes</div><div class="kpi-value" id="kpiPlanosEntra">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="kpiPlanosEntraNota">pelo app de vendas</div></div>
+      <div class="kpi-card"><div class="kpi-label">Receita Planos Fechados</div><div class="kpi-value" id="kpiPlanos">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="kpiPlanosNota"></div></div>
     </div>
     <div class="unit-grid" id="unitGrid"></div>
   </div>
@@ -1102,8 +1101,10 @@ function rateioTP(totalpass, periodo) {
 // liquido do Inter Pag e ja inclui esse mesmo dinheiro.
 let vdJanelaPeriodo = null;   // periodo que esta carregado em vendasJanela
 async function atualizarEntraPlanos(periodo, receitaPlanos, semPlanos) {
-  const elV = document.getElementById('kpiPlanosEntra'), elN = document.getElementById('kpiPlanosEntraNota');
-  elV.textContent = '...';
+  const elV = document.getElementById('kpiPlanos'), elN = document.getElementById('kpiPlanosNota');
+  // o valor lancado por unidade manda; o app de vendas so cobre o mes que ainda nao foi lancado
+  if (receitaPlanos) { elN.textContent = 'lancado por unidade (liquido Inter Pag)'; return; }
+  elN.textContent = 'lendo o app de vendas...';
   try {
     if (vdJanelaPeriodo !== periodo) {
       const jan = await vendasApi({ action: 'listarIntervalo', de: vdMesMenos(periodo, 13), ate: periodo });
@@ -1111,19 +1112,16 @@ async function atualizarEntraPlanos(periodo, receitaPlanos, semPlanos) {
       vdJanelaPeriodo = periodo;
     }
   } catch (e) {
-    elV.textContent = '\u2014';
     elN.textContent = 'nao deu pra ler o app de vendas';
     return;
   }
   // o mes pode ter mudado no seletor enquanto a leitura vinha
   if (document.getElementById('mesSelector').value !== periodo) return;
   const entra = vdEntraNoMes(vendasJanela, periodo);
-  elV.textContent = entra ? fmtMoeda(entra) : '\u2014';
-  if (receitaPlanos) elN.textContent = 'ja dentro da Receita Planos Fechados';
-  else if (entra) {
-    elN.textContent = 'entrando no Total do Mes (planos do mes ainda nao lancados)';
-    document.getElementById('kpiFaturamento').textContent = fmtMoeda(semPlanos + entra);
-  } else elN.textContent = 'pelo app de vendas';
+  if (!entra) { elN.textContent = 'nada lancado ainda'; return; }
+  elV.textContent = fmtMoeda(entra);
+  elN.textContent = 'o que entra este mes pelo app de vendas; o liquido do Inter Pag ainda nao foi lancado';
+  document.getElementById('kpiFaturamento').textContent = fmtMoeda(semPlanos + entra);
 }
 
 // --- RENDER MES ATUAL ---
