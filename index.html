@@ -1099,22 +1099,35 @@ function rateioTP(totalpass, periodo) {
 // Enquanto a Receita Planos Fechados do mes nao foi lancada, este valor entra no
 // Total do Mes no lugar dela. Nunca os dois juntos: o valor lancado por unidade e o
 // liquido do Inter Pag e ja inclui esse mesmo dinheiro.
-let vdJanelaPeriodo = null;   // periodo que esta carregado em vendasJanela
+let vdJanelaPeriodo = null;   // ancora da janela que esta carregada em vendasJanela
+
+// Janela de vendas dos ultimos 14 meses ate o mes corrente: serve pro card de
+// planos (MES ATUAL) e pro grafico do historico. Le uma vez so.
+// Devolve true se ja estava carregada.
+let vdJanelaPromessa = null;  // leitura em andamento: o card e o grafico dividem a mesma
+async function garantirJanelaVendas() {
+  const ancora = mesAtualStr();
+  if (vdJanelaPeriodo === ancora) return true;
+  if (!vdJanelaPromessa) {
+    vdJanelaPromessa = vendasApi({ action: 'listarIntervalo', de: vdMesMenos(ancora, 13), ate: ancora })
+      .then(jan => { vendasJanela = jan.vendas || []; vdJanelaPeriodo = ancora; })
+      .finally(() => { vdJanelaPromessa = null; });
+  }
+  await vdJanelaPromessa;
+  return false;
+}
 async function atualizarEntraPlanos(periodo, receitaPlanos, semPlanos) {
   const elV = document.getElementById('kpiPlanos'), elN = document.getElementById('kpiPlanosNota');
-  // o valor lancado por unidade manda; o app de vendas so cobre o mes que ainda nao foi lancado
-  if (receitaPlanos) { elN.textContent = 'lancado por unidade (liquido Inter Pag)'; return; }
-  elN.textContent = 'lendo o app de vendas...';
+  if (!receitaPlanos) elN.textContent = 'lendo o app de vendas...';
   try {
-    if (vdJanelaPeriodo !== periodo) {
-      const jan = await vendasApi({ action: 'listarIntervalo', de: vdMesMenos(periodo, 13), ate: periodo });
-      vendasJanela = jan.vendas || [];
-      vdJanelaPeriodo = periodo;
-    }
+    // o grafico do historico usa os mesmos dados; se chegaram agora, redesenha
+    if (!(await garantirJanelaVendas()) && historicoCarregado) renderGraficoAno(historicoMeses);
   } catch (e) {
-    elN.textContent = 'nao deu pra ler o app de vendas';
+    if (!receitaPlanos) elN.textContent = 'nao deu pra ler o app de vendas';
     return;
   }
+  // o valor lancado por unidade manda; o app de vendas so cobre o mes que ainda nao foi lancado
+  if (receitaPlanos) { elN.textContent = 'lancado por unidade (liquido Inter Pag)'; return; }
   // o mes pode ter mudado no seletor enquanto a leitura vinha
   if (document.getElementById('mesSelector').value !== periodo) return;
   const entra = vdEntraNoMes(vendasJanela, periodo);
@@ -1358,6 +1371,7 @@ async function carregarHistorico() {
     });
     historicoCarregado = true;
     historicoMeses = meses;
+    try { await garantirJanelaVendas(); } catch (e) { /* sem o app de vendas o grafico so mostra o que foi lancado */ }
     renderHistorico(meses);
   } catch (e) {
     document.getElementById('historicoGympassWrap').innerHTML = `<div class="empty-state">Erro ao carregar: ${e.message}</div>`;
@@ -1379,7 +1393,9 @@ function pontosDoAno(meses) {
     const d = dadosHistorico[m]?.data;
     const gympass = d?.gympass?.total_receita || 0;
     const totalpass = d?.totalpass?.total_receita || 0;
-    const planos = d?.planos_receita?.total_receita || 0;
+    // mesma regra do card Receita Planos Fechados: enquanto o liquido do Inter Pag
+    // do mes nao foi lancado, vale o que entra no mes pelo app de vendas
+    const planos = d?.planos_receita?.total_receita || vdEntraNoMes(vendasJanela, m) || 0;
     return { mes: m, gympass, totalpass, planos, total: gympass + totalpass + planos };
   }).filter(p => p.total > 0);
 }
