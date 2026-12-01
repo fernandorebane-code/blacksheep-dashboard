@@ -1421,7 +1421,6 @@ function renderGraficoAno(meses) {
     const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(i).toFixed(1)},${py(p[s.key]).toFixed(1)}`).join(' ');
     svg += `<path d="${d}" fill="none" stroke="${s.cor}" stroke-width="${s.largura}" stroke-linecap="round" stroke-linejoin="round"/>`;
     pts.forEach((p, i) => {
-      svg += `<circle cx="${px(i).toFixed(1)}" cy="${py(p[s.key]).toFixed(1)}" r="7" fill="transparent"><title>${MESES_ABREV[p.mes.split('-')[1]]} — ${s.nome}: ${fmtMoeda(p[s.key])}</title></circle>`;
       svg += `<circle cx="${px(i).toFixed(1)}" cy="${py(p[s.key]).toFixed(1)}" r="${s.largura}" fill="${s.cor}" pointer-events="none"/>`;
     });
   });
@@ -1439,8 +1438,54 @@ function renderGraficoAno(meses) {
     svg += `<text x="${W - mDir + 10}" y="${f.y + 13}" dominant-baseline="middle" font-size="11" fill="#888880">${fmtMoeda(ultimo[f.s.key])}</text>`;
   });
 
+  // Camada de hover: uma faixa invisivel por mes, a linha guia e os pontos
+  // destacados. Passar o mouse (ou tocar) em qualquer altura do mes abre a
+  // legenda com o total e as tres fontes daquele mes.
+  svg += `<line id="grafGuia" y1="${mTopo}" y2="${H - mBase}" stroke="rgba(245,245,240,0.35)" stroke-width="1" opacity="0" pointer-events="none"/>`;
+  GRAFICO_SERIES.forEach(s => {
+    svg += `<circle class="grafFoco" data-k="${s.key}" r="5" fill="${s.cor}" stroke="#0d0d0d" stroke-width="2" opacity="0" pointer-events="none"/>`;
+  });
+  const meia = (W - mEsq - mDir) / (pts.length - 1) / 2;
+  pts.forEach((p, i) => {
+    const x0 = Math.max(0, px(i) - meia), x1 = Math.min(W, px(i) + meia);
+    svg += `<rect class="grafBanda" data-i="${i}" x="${x0.toFixed(1)}" y="${mTopo}" width="${(x1 - x0).toFixed(1)}" height="${H - mBase - mTopo}" fill="transparent"/>`;
+  });
   svg += '</svg>';
-  wrap.innerHTML = svg;
+
+  wrap.innerHTML = `<div style="position:relative">${svg}<div id="grafTip" style="position:absolute;display:none;pointer-events:none;background:#141414;border:1px solid rgba(245,245,240,0.18);border-radius:6px;padding:0.5rem 0.6rem;z-index:5"></div></div>`;
+
+  const svgEl = wrap.querySelector('svg'), tip = wrap.querySelector('#grafTip');
+  const guia = svgEl.querySelector('#grafGuia'), focos = {};
+  svgEl.querySelectorAll('.grafFoco').forEach(c => { focos[c.dataset.k] = c; });
+
+  function mostrar(i) {
+    const p = pts[i];
+    guia.setAttribute('x1', px(i)); guia.setAttribute('x2', px(i)); guia.setAttribute('opacity', '1');
+    GRAFICO_SERIES.forEach(s => {
+      const c = focos[s.key];
+      c.setAttribute('cx', px(i)); c.setAttribute('cy', py(p[s.key])); c.setAttribute('opacity', '1');
+    });
+    tip.innerHTML = `<div style="color:#f5f5f0;font-size:0.72rem;letter-spacing:0.08em;margin-bottom:0.35rem">${MESES_ABREV[p.mes.split('-')[1]]} ${p.mes.split('-')[0]}</div>` +
+      GRAFICO_SERIES.map(s => `<div style="display:flex;align-items:center;gap:0.45rem;white-space:nowrap;line-height:1.55"><span style="width:8px;height:8px;border-radius:50%;background:${s.cor};flex:none"></span><span style="color:#888880;font-size:0.7rem;width:64px">${s.nome}</span><span style="color:#f5f5f0;font-size:0.74rem;margin-left:auto;padding-left:0.6rem">${fmtMoeda(p[s.key])}</span></div>`).join('');
+    tip.style.display = 'block';
+    // o svg e desenhado em 1000x380 e esticado ate a largura da tela: converte
+    const r = svgEl.getBoundingClientRect(), esc = r.width / W;
+    let left = px(i) * esc + 14;
+    if (left + tip.offsetWidth > r.width) left = px(i) * esc - tip.offsetWidth - 14;
+    tip.style.left = Math.max(0, left) + 'px';
+    tip.style.top = Math.min(Math.max(0, py(p.total) * esc - 12), Math.max(0, r.height - tip.offsetHeight)) + 'px';
+  }
+  function esconder() {
+    guia.setAttribute('opacity', '0');
+    Object.values(focos).forEach(c => c.setAttribute('opacity', '0'));
+    tip.style.display = 'none';
+  }
+  svgEl.querySelectorAll('.grafBanda').forEach(b => {
+    const i = +b.dataset.i;
+    b.addEventListener('pointerenter', () => mostrar(i));
+    b.addEventListener('pointerdown', () => mostrar(i));
+  });
+  svgEl.addEventListener('pointerleave', esconder);
 }
 
 function renderHistorico(meses) {
