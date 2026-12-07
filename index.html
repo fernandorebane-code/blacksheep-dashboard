@@ -501,8 +501,10 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <button class="tab" data-tab="alunos">ALUNOS</button>
     <button class="tab" data-tab="detalhes">DETALHES</button>
     <button class="tab" data-tab="vendas">VENDAS</button>
+    <button class="tab" data-tab="lojinha">LOJINHA</button>
     <button class="tab" data-tab="pagamentos">PAGAMENTOS</button>
     <button class="tab" data-tab="personal">PERSONAL</button>
+    <button class="tab" data-tab="acessos" id="tabAcessos" style="display:none">ACESSOS</button>
   </div>
 
   <!-- TAB 1: MES ATUAL -->
@@ -513,6 +515,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div class="kpi-card"><div class="kpi-label">Receita Totalpass</div><div class="kpi-value" id="kpiTotalpass">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Receita Gympass</div><div class="kpi-value" id="kpiGympass">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Receita Planos Fechados</div><div class="kpi-value" id="kpiPlanos">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="kpiPlanosNota"></div></div>
+      <div class="kpi-card"><div class="kpi-label">Receita Lojinha</div><div class="kpi-value" id="kpiLoja">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="kpiLojaNota"></div></div>
     </div>
     <div class="unit-grid" id="unitGrid"></div>
   </div>
@@ -681,6 +684,49 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       </div>
       <div id="vdFuncLista"></div>
     </div>
+  </div>
+
+  <!-- TAB 6b: LOJINHA (produtos da loja, lancados na aba LOJINHA do app de vendas) -->
+  <div id="lojinha" class="tab-content">
+    <div class="period-label" id="ljLabel">---</div>
+    <div class="kpi-row">
+      <div class="kpi-card"><div class="kpi-label">Vendido no mes</div><div class="kpi-value" id="ljTotal">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Entra neste mes</div><div class="kpi-value" id="ljEntra">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem">dinheiro e pix no dia · debito dia seguinte · credito parcela a cada 30 dias</div></div>
+      <div class="kpi-card"><div class="kpi-label">Vendas / itens</div><div class="kpi-value" id="ljQtd">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Ticket medio</div><div class="kpi-value" id="ljTicket">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Credito / Debito / Pix / Dinheiro</div><div class="kpi-value" id="ljFormas" style="font-size:0.9rem">--</div></div>
+    </div>
+    <div class="section-title">POR UNIDADE</div>
+    <div id="ljUnidadesWrap"><div class="empty-state">---</div></div>
+    <div class="section-title">POR PRODUTO</div>
+    <div id="ljProdutosWrap"><div class="empty-state">---</div></div>
+    <div class="section-title">A RECEBER NOS PROXIMOS MESES</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Parcelas de credito e debitos da lojinha que ainda vao cair.</div>
+    <div id="ljProximosWrap"><div class="empty-state">---</div></div>
+    <div class="section-title">POR FUNCIONARIO</div>
+    <div id="ljFuncWrap"><div class="empty-state">---</div></div>
+    <div class="section-title">LANCAMENTOS</div>
+    <div style="margin-bottom:0.8rem;display:flex;gap:0.8rem;flex-wrap:wrap">
+      <select id="ljFiltroUnidade" class="vd-sel"><option value="">TODAS AS UNIDADES</option></select>
+      <select id="ljFiltroFunc" class="vd-sel"><option value="">TODOS OS FUNCIONARIOS</option></select>
+      <button class="btn-update" onclick="exportarLojinhaCSV()">EXPORTAR CSV</button>
+    </div>
+    <div id="ljListaWrap" class="table-wrap"><div class="empty-state">---</div></div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-top:1rem">Lancado na aba LOJINHA do <a href="https://bjj-vendas-blacksheep.web.app" target="_blank" style="color:var(--gold)">app de vendas</a>, pelos mesmos funcionarios. Produto da loja nao sobe plano no Millbody.</div>
+  </div>
+
+  <!-- TAB 9: ACESSOS (quem ve o dashboard: socios) -->
+  <div id="acessos" class="tab-content">
+    <div class="section-title">QUEM VE O DASHBOARD</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Socio cadastrado aqui entra no dashboard com email e senha e ve <strong>todas as abas e todas as unidades</strong>, menos os cadastros: so voce aprova funcionario, libera acesso e exclui lancamento. Professor do personal nao aparece nesta lista (o acesso dele fica na aba PERSONAL).</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
+      <input id="acNome" class="vd-sel" placeholder="Nome do socio">
+      <input id="acEmail" class="vd-sel" placeholder="Email" type="email">
+      <input id="acSenha" class="vd-sel" placeholder="Senha inicial (6+)">
+      <button class="btn-update" onclick="addAcesso()">LIBERAR ACESSO</button>
+    </div>
+    <div style="color:var(--gray);font-size:0.78rem;margin-bottom:1rem">Se o email ja tem conta em algum app da Blacksheep, deixe a senha em branco: ele entra com a senha que ja usa.</div>
+    <div id="acLista"><div class="empty-state">---</div></div>
   </div>
 
   <!-- TAB 7: PAGAMENTOS (lancados no app de pagamentos: custo mensal + acerto entre unidades e socios) -->
@@ -853,6 +899,7 @@ async function avisarPedidosVendas() {
   try {
     vendasEu = vendasEu || await vendasApi({ action: 'eu' });
     if (!vendasEu.owner) return;
+    document.getElementById('tabAcessos').style.display = '';
     const { usuarios } = await vendasApi({ action: 'usuarios' });
     const n = usuarios.filter(u => u.pendente).length;
     document.querySelector('.tab[data-tab="vendas"]').textContent = n ? `VENDAS (${n})` : 'VENDAS';
@@ -1028,6 +1075,7 @@ function initSelector() {
     if (dashPerfil === 'personal') return carregarPersonal();
     carregarPeriodo(sel.value);
     if (document.getElementById('vendas').classList.contains('active')) carregarVendas();
+    if (document.getElementById('lojinha').classList.contains('active')) carregarLojinha();
     if (document.getElementById('pagamentos').classList.contains('active')) carregarPagamentos();
     if (document.getElementById('personal').classList.contains('active')) carregarPersonal();
   });
@@ -1109,32 +1157,47 @@ async function garantirJanelaVendas() {
   const ancora = mesAtualStr();
   if (vdJanelaPeriodo === ancora) return true;
   if (!vdJanelaPromessa) {
-    vdJanelaPromessa = vendasApi({ action: 'listarIntervalo', de: vdMesMenos(ancora, 13), ate: ancora })
-      .then(jan => { vendasJanela = jan.vendas || []; vdJanelaPeriodo = ancora; })
+    const de = vdMesMenos(ancora, 13);
+    vdJanelaPromessa = Promise.all([
+      vendasApi({ action: 'listarIntervalo', de, ate: ancora }),
+      // a lojinha e nova: se a function ainda nao tem essa action, o resto segue sem ela
+      vendasApi({ action: 'lojaIntervalo', de, ate: ancora }).catch(() => ({ vendas: [] })),
+    ]).then(([jan, loj]) => { vendasJanela = jan.vendas || []; lojaJanela = loj.vendas || []; vdJanelaPeriodo = ancora; })
       .finally(() => { vdJanelaPromessa = null; });
   }
   await vdJanelaPromessa;
   return false;
 }
+// Planos e lojinha vem do app de vendas. Planos: so entra quando o liquido do Inter Pag
+// do mes nao foi lancado por unidade. Lojinha: nao tem lancamento por unidade, entao vem
+// sempre do app. O Total do Mes e refeito aqui com os dois.
 async function atualizarEntraPlanos(periodo, receitaPlanos, semPlanos) {
   const elV = document.getElementById('kpiPlanos'), elN = document.getElementById('kpiPlanosNota');
+  const elL = document.getElementById('kpiLoja'), elLN = document.getElementById('kpiLojaNota');
   if (!receitaPlanos) elN.textContent = 'lendo o app de vendas...';
+  elL.textContent = '--'; elLN.textContent = 'lendo o app de vendas...';
   try {
     // o grafico do historico usa os mesmos dados; se chegaram agora, redesenha
     if (!(await garantirJanelaVendas()) && historicoCarregado) renderGraficoAno(historicoMeses);
   } catch (e) {
     if (!receitaPlanos) elN.textContent = 'nao deu pra ler o app de vendas';
+    elL.textContent = '\u2014'; elLN.textContent = 'nao deu pra ler o app de vendas';
     return;
   }
-  // o valor lancado por unidade manda; o app de vendas so cobre o mes que ainda nao foi lancado
-  if (receitaPlanos) { elN.textContent = 'lancado por unidade (liquido Inter Pag)'; return; }
   // o mes pode ter mudado no seletor enquanto a leitura vinha
   if (document.getElementById('mesSelector').value !== periodo) return;
-  const entra = vdEntraNoMes(vendasJanela, periodo);
-  if (!entra) { elN.textContent = 'nada lancado ainda'; return; }
-  elV.textContent = fmtMoeda(entra);
-  elN.textContent = 'o que entra este mes pelo app de vendas; o liquido do Inter Pag ainda nao foi lancado';
-  document.getElementById('kpiFaturamento').textContent = fmtMoeda(semPlanos + entra);
+  const loja = vdEntraNoMes(lojaJanela, periodo);
+  elL.textContent = loja ? fmtMoeda(loja) : '\u2014';
+  elLN.textContent = loja ? 'o que entra este mes pela aba LOJINHA do app de vendas' : 'nada lancado ainda';
+  // o valor lancado por unidade manda; o app de vendas so cobre o mes que ainda nao foi lancado
+  const entra = receitaPlanos ? 0 : vdEntraNoMes(vendasJanela, periodo);
+  if (receitaPlanos) elN.textContent = 'lancado por unidade (liquido Inter Pag)';
+  else if (!entra) elN.textContent = 'nada lancado ainda';
+  else {
+    elV.textContent = fmtMoeda(entra);
+    elN.textContent = 'o que entra este mes pelo app de vendas; o liquido do Inter Pag ainda nao foi lancado';
+  }
+  document.getElementById('kpiFaturamento').textContent = fmtMoeda(semPlanos + (receitaPlanos || entra) + loja);
 }
 
 // --- RENDER MES ATUAL ---
@@ -1396,7 +1459,9 @@ function pontosDoAno(meses) {
     // mesma regra do card Receita Planos Fechados: enquanto o liquido do Inter Pag
     // do mes nao foi lancado, vale o que entra no mes pelo app de vendas
     const planos = d?.planos_receita?.total_receita || vdEntraNoMes(vendasJanela, m) || 0;
-    return { mes: m, gympass, totalpass, planos, total: gympass + totalpass + planos };
+    // lojinha so existe desde dez/2026: nos meses sem venda da loja fica zero e nao aparece na legenda
+    const loja = vdEntraNoMes(lojaJanela, m) || 0;
+    return { mes: m, gympass, totalpass, planos, loja, total: gympass + totalpass + planos + loja };
   }).filter(p => p.total > 0);
 }
 
@@ -1481,8 +1546,10 @@ function renderGraficoAno(meses) {
       const c = focos[s.key];
       c.setAttribute('cx', px(i)); c.setAttribute('cy', py(p[s.key])); c.setAttribute('opacity', '1');
     });
+    const linhaTip = (cor, nome, valor) => `<div style="display:flex;align-items:center;gap:0.45rem;white-space:nowrap;line-height:1.55"><span style="width:8px;height:8px;border-radius:50%;background:${cor};flex:none"></span><span style="color:#888880;font-size:0.7rem;width:64px">${nome}</span><span style="color:#f5f5f0;font-size:0.74rem;margin-left:auto;padding-left:0.6rem">${fmtMoeda(valor)}</span></div>`;
     tip.innerHTML = `<div style="color:#f5f5f0;font-size:0.72rem;letter-spacing:0.08em;margin-bottom:0.35rem">${MESES_ABREV[p.mes.split('-')[1]]} ${p.mes.split('-')[0]}</div>` +
-      GRAFICO_SERIES.map(s => `<div style="display:flex;align-items:center;gap:0.45rem;white-space:nowrap;line-height:1.55"><span style="width:8px;height:8px;border-radius:50%;background:${s.cor};flex:none"></span><span style="color:#888880;font-size:0.7rem;width:64px">${s.nome}</span><span style="color:#f5f5f0;font-size:0.74rem;margin-left:auto;padding-left:0.6rem">${fmtMoeda(p[s.key])}</span></div>`).join('');
+      GRAFICO_SERIES.map(s => linhaTip(s.cor, s.nome, p[s.key])).join('') +
+      (p.loja > 0 ? linhaTip('#9B6DC7', 'LOJINHA', p.loja) : '');
     tip.style.display = 'block';
     // o svg e desenhado em 1000x380 e esticado ate a largura da tela: converte
     const r = svgEl.getBoundingClientRect(), esc = r.width / W;
@@ -1914,6 +1981,8 @@ document.querySelectorAll('.tab').forEach(tab => {
     if (target === 'indicadores') carregarIndicadores();
     if (target === 'alunos') carregarAlunos();
     if (target === 'vendas') carregarVendas();
+    if (target === 'lojinha') carregarLojinha();
+    if (target === 'acessos') carregarAcessos();
     if (target === 'pagamentos') carregarPagamentos();
     if (target === 'personal') carregarPersonal();
   });
@@ -1923,13 +1992,17 @@ document.querySelectorAll('.tab').forEach(tab => {
 const VENDAS_API = 'https://us-central1-bjj-blacksheep.cloudfunctions.net/vendas';
 let vendasMes = [];
 let vendasJanela = []; // vendas dos 12 meses anteriores + o mes, pras parcelas que caem no mes
+let lojaMes = [];      // vendas da lojinha do mes escolhido (aba LOJINHA)
+let lojaJanela = [];   // o mesmo dos 14 meses, pras parcelas de credito da lojinha
 
 // quando cada venda vira dinheiro: credito 1a parcela 30 dias depois e uma a cada
-// 30 dias; debito no dia seguinte; pix no dia. Centavos que sobram vao na 1a parcela.
+// 30 dias; debito no dia seguinte; pix e dinheiro (lojinha) no dia. Centavos que
+// sobram vao na 1a parcela.
 function vdRecebimentos(v) {
   const dia = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   if (!v.data || !(v.valor > 0)) return [];
-  if (v.forma === 'pix') return [{ data: v.data, valor: v.valor }];
+  // dinheiro so existe na lojinha e cai no caixa na hora, igual ao pix
+  if (v.forma === 'pix' || v.forma === 'dinheiro') return [{ data: v.data, valor: v.valor }];
   if (v.forma === 'debito') return [{ data: dia(v.data, 1), valor: v.valor }];
   const n = Math.max(1, parseInt(v.parcelas, 10) || 1), cents = Math.round(v.valor * 100), base = Math.floor(cents / n);
   return Array.from({ length: n }, (_, k) => ({ data: dia(v.data, 30 * (k + 1)), valor: (k === 0 ? cents - base * (n - 1) : base) / 100 }));
@@ -2085,6 +2158,7 @@ async function vdChecarNovidade() {
     if (versao === vdVersao) return;
     vdVersao = versao;
     if (document.getElementById('vendas').classList.contains('active')) carregarVendas(true);
+    else if (document.getElementById('lojinha').classList.contains('active')) carregarLojinha(true);
     else avisarPedidosVendas();
   } catch (e) {}
 }
@@ -2273,6 +2347,209 @@ async function addFuncionario() {
 }
 async function ativarFuncionario(email, ativo) {
   await vendasApi({ action: 'ativarUsuario', email, ativo }); carregarFuncionarios();
+}
+
+
+// --- LOJINHA (produto da loja, lancado na aba LOJINHA do app de vendas) ---
+// Colecao propria ('lojinha'), fora de 'vendas': produto da loja nao sobe plano no Millbody.
+// A regra de quando o dinheiro cai (vdRecebimentos) e a mesma das vendas; dinheiro conta
+// como o pix, no dia.
+const LJ_PAG = { credito: 'Credito', debito: 'Debito', pix: 'Pix', dinheiro: 'Dinheiro' };
+const ljForma = v => v.forma === 'credito' ? 'Credito ' + (v.parcelas || 1) + 'x' : (LJ_PAG[v.forma] || v.forma);
+// produto e texto livre: agrupa ignorando maiusculas, acentos e espacos sobrando
+const ljChave = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+async function carregarLojinha(silencioso) {
+  const periodo = document.getElementById('mesSelector').value;
+  document.getElementById('ljLabel').textContent = `LOJINHA ${nomeDoMes(periodo)} ${periodo.split('-')[0]}`;
+  const fu = document.getElementById('ljFiltroUnidade');
+  if (fu.options.length === 1) UNIDADES.forEach(u => fu.add(new Option(u.toUpperCase(), u)));
+  if (!silencioso) showLoading();
+  try {
+    if (!vendasEu) vendasEu = await vendasApi({ action: 'eu' });
+    const [r, ver] = await Promise.all([
+      vendasApi({ action: 'listarLoja', periodo }),
+      vendasApi({ action: 'versao' }),
+    ]);
+    vdVersao = ver.versao;
+    lojaMes = r.vendas || [];
+    // a janela serve pro "entra neste mes" e pros proximos meses
+    await garantirJanelaVendas().catch(() => {});
+    renderLojinha();
+  } catch (e) {
+    document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
+  }
+  if (!silencioso) hideLoading();
+}
+
+function renderLojinha() {
+  const vs = lojaMes, periodo = document.getElementById('mesSelector').value;
+  const soma = arr => arr.reduce((a, v) => a + (v.valor || 0), 0);
+  const itens = arr => arr.reduce((a, v) => a + (parseInt(v.qtd, 10) || 1), 0);
+  const jan = lojaJanela;
+
+  document.getElementById('ljTotal').textContent = fmtMoeda(soma(vs));
+  document.getElementById('ljEntra').textContent = fmtMoeda(vdEntraNoMes(jan, periodo));
+  document.getElementById('ljQtd').textContent = `${fmtNum(vs.length)} / ${fmtNum(itens(vs))}`;
+  document.getElementById('ljTicket').textContent = vs.length ? fmtMoeda(soma(vs) / vs.length) : '—';
+  const pf = f => soma(vs.filter(v => v.forma === f));
+  document.getElementById('ljFormas').textContent = `${fmtMoeda(pf('credito'))} / ${fmtMoeda(pf('debito'))} / ${fmtMoeda(pf('pix'))} / ${fmtMoeda(pf('dinheiro'))}`;
+
+  let tab = '<table><thead><tr><th>Unidade</th><th>Vendas</th><th>Itens</th><th>Credito</th><th>Debito</th><th>Pix</th><th>Dinheiro</th><th>Vendido</th><th>Entra no mes</th></tr></thead><tbody>';
+  UNIDADES.forEach(u => {
+    const q = vs.filter(v => v.unidade === u), t = f => soma(q.filter(v => v.forma === f));
+    tab += `<tr><td>${u}</td><td class="mono">${q.length}</td><td class="mono">${itens(q)}</td><td class="mono">${fmtMoeda(t('credito'))}</td><td class="mono">${fmtMoeda(t('debito'))}</td><td class="mono">${fmtMoeda(t('pix'))}</td><td class="mono">${fmtMoeda(t('dinheiro'))}</td><td class="mono">${fmtMoeda(soma(q))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan.filter(v => v.unidade === u), periodo))}</td></tr>`;
+  });
+  tab += `<tr class="total-row"><td>TOTAL</td><td class="mono">${vs.length}</td><td class="mono">${itens(vs)}</td><td class="mono">${fmtMoeda(pf('credito'))}</td><td class="mono">${fmtMoeda(pf('debito'))}</td><td class="mono">${fmtMoeda(pf('pix'))}</td><td class="mono">${fmtMoeda(pf('dinheiro'))}</td><td class="mono">${fmtMoeda(soma(vs))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan, periodo))}</td></tr></tbody></table>`;
+  document.getElementById('ljUnidadesWrap').innerHTML = tab;
+
+  const porProd = {};
+  vs.forEach(v => { const k = ljChave(v.produto) || '(sem nome)'; (porProd[k] = porProd[k] || { nome: v.produto || '(sem nome)', lista: [] }).lista.push(v); });
+  const prods = Object.values(porProd).sort((a, b) => soma(b.lista) - soma(a.lista));
+  document.getElementById('ljProdutosWrap').innerHTML = prods.length
+    ? '<table><thead><tr><th>Produto</th><th>Vendas</th><th>Itens</th><th>Total</th><th>Ticket medio</th></tr></thead><tbody>' +
+      prods.map(p2 => `<tr><td>${vdEsc(p2.nome)}</td><td class="mono">${p2.lista.length}</td><td class="mono">${itens(p2.lista)}</td><td class="mono">${fmtMoeda(soma(p2.lista))}</td><td class="mono">${fmtMoeda(soma(p2.lista) / p2.lista.length)}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhuma venda da lojinha neste mes</div>';
+
+  const proximos = [];
+  for (let k = 1; k <= 12; k++) {
+    const pm = vdMesMenos(periodo, -k);
+    const porU = UNIDADES.map(u => vdEntraNoMes(jan.filter(v => v.unidade === u), pm));
+    const tot = porU.reduce((a, b) => a + b, 0);
+    if (tot > 0) proximos.push({ p: pm, porU, tot });
+  }
+  document.getElementById('ljProximosWrap').innerHTML = proximos.length
+    ? '<table><thead><tr><th>Mes</th>' + UNIDADES.map(u => `<th>${u}</th>`).join('') + '<th>Total</th></tr></thead><tbody>' +
+      proximos.map(z => `<tr><td>${MESES_ABREV[z.p.slice(5)]}/${z.p.slice(2, 4)}</td>${z.porU.map(v => `<td class="mono">${v ? fmtMoeda(v) : '—'}</td>`).join('')}<td class="mono">${fmtMoeda(z.tot)}</td></tr>`).join('') +
+      `<tr class="total-row"><td>TOTAL</td>${UNIDADES.map((u, i) => `<td class="mono">${fmtMoeda(proximos.reduce((a, z) => a + z.porU[i], 0))}</td>`).join('')}<td class="mono">${fmtMoeda(proximos.reduce((a, z) => a + z.tot, 0))}</td></tr></tbody></table>`
+    : '<div class="empty-state">Nada a receber nos proximos meses</div>';
+
+  const porFunc = {};
+  vs.forEach(v => { (porFunc[v.funcionario_email] = porFunc[v.funcionario_email] || { nome: v.funcionario_nome, lista: [] }).lista.push(v); });
+  const funcs = Object.entries(porFunc).sort((a, b) => soma(b[1].lista) - soma(a[1].lista));
+  document.getElementById('ljFuncWrap').innerHTML = funcs.length
+    ? '<table><thead><tr><th>Funcionario</th><th>Unidades</th><th>Vendas</th><th>Itens</th><th>Total</th></tr></thead><tbody>' +
+      funcs.map(([email, f]) => `<tr><td title="${vdEsc(email)}">${vdEsc(f.nome)}<div style="color:var(--gray);font-size:0.72rem">${vdEsc(email)}</div></td><td>${vdEsc([...new Set(f.lista.map(v => v.unidade))].join(', '))}</td><td class="mono">${f.lista.length}</td><td class="mono">${itens(f.lista)}</td><td class="mono">${fmtMoeda(soma(f.lista))}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhuma venda da lojinha neste mes</div>';
+  const ff = document.getElementById('ljFiltroFunc'), atual = ff.value;
+  ff.innerHTML = '<option value="">TODOS OS FUNCIONARIOS</option>' + funcs.map(([email, f]) => `<option value="${vdEsc(email)}">${vdEsc(f.nome).toUpperCase()}</option>`).join('');
+  if (porFunc[atual]) ff.value = atual;
+  renderListaLojinha();
+}
+
+function lojinhaFiltrada() {
+  const fu = document.getElementById('ljFiltroUnidade').value, ff = document.getElementById('ljFiltroFunc').value;
+  return lojaMes.filter(v => (!fu || v.unidade === fu) && (!ff || v.funcionario_email === ff));
+}
+
+function renderListaLojinha() {
+  const lista = lojinhaFiltrada();
+  if (!lista.length) { document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${lojaMes.length ? 'Nenhuma venda com esses filtros' : 'Nenhuma venda da lojinha neste mes'}</div>`; return; }
+  let h = '<table><thead><tr><th>Data</th><th>Unidade</th><th>Produto</th><th>Qtd</th><th>Cliente</th><th>Pagamento</th><th>Valor</th><th>Funcionario</th><th></th></tr></thead><tbody>';
+  lista.forEach(v => {
+    const nota = [...(v.divergencias || []), v.observacao ? 'Obs: ' + v.observacao : ''].filter(Boolean).join(' | ');
+    h += `<tr>
+      <td class="mono">${(v.data || '').split('-').reverse().slice(0, 2).join('/')}</td>
+      <td>${vdEsc(v.unidade)}</td><td>${vdEsc(v.produto)}</td><td class="mono">${parseInt(v.qtd, 10) || 1}</td>
+      <td>${vdEsc(v.cliente || '—')}</td><td>${vdEsc(ljForma(v))}</td><td class="mono">${fmtMoeda(v.valor)}</td>
+      <td title="${vdEsc(v.funcionario_email)}">${vdEsc(v.funcionario_nome)}</td>
+      <td>${v.tem_comprovante ? `<button class="vd-link" onclick="verComprovanteLoja('${v.id}')">ver</button>` : (vendasEu && vendasEu.owner ? `<button class="vd-link" onclick="excluirLoja('${v.id}')">excluir</button>` : '')}</td>
+    </tr>`;
+    if (nota) h += `<tr><td></td><td colspan="8" style="color:#E0A852;font-size:0.75rem;padding-top:0">${vdEsc(nota)}</td></tr>`;
+  });
+  document.getElementById('ljListaWrap').innerHTML = h + '</tbody></table>';
+}
+['ljFiltroUnidade', 'ljFiltroFunc'].forEach(id => document.getElementById(id).addEventListener('change', renderListaLojinha));
+
+async function verComprovanteLoja(id) {
+  const v = lojaMes.find(z => z.id === id); if (!v) return;
+  let m = document.getElementById('vdModal');
+  if (!m) { m = document.createElement('div'); m.id = 'vdModal'; m.onclick = e => { if (e.target === m) m.classList.remove('show'); }; document.body.appendChild(m); }
+  m.innerHTML = '<div class="box"><div class="empty-state">Carregando...</div></div>'; m.classList.add('show');
+  try {
+    const { imagem } = await vendasApi({ action: 'comprovanteLoja', id });
+    const linha = (k, a2) => `<tr><td style="color:var(--gray)">${k}</td><td class="mono">${vdEsc(a2 ?? '—')}</td></tr>`;
+    m.innerHTML = `<div class="box"><img src="${imagem}" alt="Comprovante">
+      <div style="flex:1;min-width:260px">
+        <div class="section-title" style="margin-top:0">${vdEsc(v.produto)}${(parseInt(v.qtd, 10) || 1) > 1 ? ' · ' + v.qtd + ' un' : ''}</div>
+        <table><tbody>
+          ${linha('Valor', fmtMoeda(v.valor))}${linha('Pagamento', ljForma(v))}${linha('Unidade', v.unidade)}
+          ${linha('Cliente', v.cliente)}${linha('Data', (v.data || '').split('-').reverse().join('/'))}
+        </tbody></table>
+        ${(v.divergencias || []).length ? `<div style="color:#E0A852;font-size:0.82rem;margin-top:0.8rem">${v.divergencias.map(vdEsc).join('<br>')}</div>` : ''}
+        <div style="font-size:0.82rem;margin-top:0.8rem">Lancado por <strong>${vdEsc(v.funcionario_nome)}</strong> <span class="mono" style="color:var(--gray)">${vdEsc(v.funcionario_email)}</span></div>
+        ${v.observacao ? `<div style="font-size:0.82rem;margin-top:0.6rem">Obs do funcionario: ${vdEsc(v.observacao)}</div>` : ''}
+        <div style="display:flex;gap:0.6rem;margin-top:1rem;flex-wrap:wrap">
+          ${vendasEu && vendasEu.owner ? `<button class="btn-logout" onclick="excluirLoja('${id}')">EXCLUIR</button>` : ''}
+          <button class="btn-logout" onclick="document.getElementById('vdModal').classList.remove('show')">FECHAR</button>
+        </div>
+      </div></div>`;
+  } catch (e) { m.innerHTML = `<div class="box"><div class="empty-state">${vdEsc(e.message)}</div></div>`; }
+}
+
+async function excluirLoja(id) {
+  if (!confirm('Excluir esta venda da lojinha?')) return;
+  try { await vendasApi({ action: 'excluirLoja', id }); }
+  catch (e) { alert('Nao deu pra excluir: ' + e.message); return; }
+  lojaMes = lojaMes.filter(z => z.id !== id);
+  lojaJanela = []; vdJanelaPeriodo = null;   // o "entra no mes" tem que ser recontado
+  const m = document.getElementById('vdModal'); if (m) m.classList.remove('show');
+  await garantirJanelaVendas().catch(() => {});
+  renderLojinha();
+}
+
+function exportarLojinhaCSV() {
+  const cols = ['data', 'unidade', 'produto', 'qtd', 'cliente', 'forma', 'parcelas', 'valor', 'funcionario_nome', 'funcionario_email', 'observacao'];
+  const linhas = [cols.join(';')].concat(lojinhaFiltrada().map(v => cols.map(c => {
+    let z = v[c] ?? ''; if (c === 'valor') z = String(z).replace('.', ',');
+    return '"' + String(z).replace(/"/g, '""') + '"';
+  }).join(';')));
+  const a2 = document.createElement('a');
+  a2.href = URL.createObjectURL(new Blob(['﻿' + linhas.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  a2.download = `lojinha_${document.getElementById('mesSelector').value}.csv`; a2.click();
+}
+
+
+// --- ACESSOS (quem ve o dashboard: socios) ---
+// dashboard_users/{email}. Professor do personal (perfil 'personal') fica de fora: o acesso
+// dele e so a aba PERSONAL e e gerido na propria aba PERSONAL.
+async function carregarAcessos() {
+  const el = document.getElementById('acLista');
+  el.innerHTML = '<div class="empty-state">Carregando...</div>';
+  try {
+    const { usuarios, donos } = await vendasApi({ action: 'dashUsuarios' });
+    if (!usuarios.length) { el.innerHTML = '<div class="empty-state">Ninguem liberado ainda</div>'; return; }
+    el.innerHTML = '<table><thead><tr><th>Nome</th><th>Email</th><th>Acesso</th><th>Status</th><th></th></tr></thead><tbody>' +
+      usuarios.map(u => {
+        const dono = (donos || []).includes(u.email);
+        return `<tr${u.ativo ? '' : ' style="opacity:.5"'}>
+          <td>${vdEsc(u.nome || '—')}</td><td class="mono">${vdEsc(u.email)}</td>
+          <td>${dono ? 'dono' : 'dashboard inteiro'}</td>
+          <td>${u.ativo ? 'ativo' : 'desativado'}</td>
+          <td>${dono ? '' : `<button class="vd-link" onclick="ativarAcesso('${vdEsc(u.email)}', ${!u.ativo})">${u.ativo ? 'tirar o acesso' : 'reativar'}</button>`}</td></tr>`;
+      }).join('') + '</tbody></table>';
+  } catch (e) { el.innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`; }
+}
+
+async function addAcesso() {
+  const nome = document.getElementById('acNome').value.trim(), email = document.getElementById('acEmail').value.trim();
+  const senha = document.getElementById('acSenha').value;
+  if (!nome || !email) { alert('Preencha o nome e o email.'); return; }
+  try {
+    const r = await vendasApi({ action: 'addDashUsuario', nome, email, senha });
+    alert(r.criado
+      ? `Pronto. Passe pro ${nome}: entra em ${location.origin}${location.pathname} com o email ${email.toLowerCase()} e a senha inicial que voce digitou.`
+      : `Pronto. Esse email ja tinha conta num app da Blacksheep: o ${nome} entra no dashboard com a mesma senha que ja usa.`);
+    ['acNome', 'acEmail', 'acSenha'].forEach(id => document.getElementById(id).value = '');
+    carregarAcessos();
+  } catch (e) { alert(e.message); }
+}
+
+async function ativarAcesso(email, ativo) {
+  if (!ativo && !confirm(`Tirar o acesso de ${email} ao dashboard?`)) return;
+  try { await vendasApi({ action: 'ativarDashUsuario', email, ativo }); }
+  catch (e) { alert(e.message); }
+  carregarAcessos();
 }
 
 
