@@ -689,6 +689,11 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
   <!-- TAB 6b: LOJINHA (produtos da loja, lancados na aba LOJINHA do app de vendas) -->
   <div id="lojinha" class="tab-content">
     <div class="period-label" id="ljLabel">---</div>
+    <div id="lcSemLogin" class="hidden" style="border-left:3px solid var(--gold);background:#141414;padding:1rem;margin-bottom:1rem">
+      <div style="font-weight:600;margin-bottom:0.4rem">Nenhuma unidade tem login no app da lojinha</div>
+      <div style="color:var(--gray);font-size:0.85rem;margin-bottom:0.8rem">Sem login ninguem entra em bjj-loja-blacksheep.web.app. Crie um por unidade: nome, email, unidade e uma senha inicial.</div>
+      <button class="btn-update" onclick="lcIrLogins()">CRIAR OS LOGINS</button>
+    </div>
     <div class="kpi-row">
       <div class="kpi-card"><div class="kpi-label">Vendido no mes</div><div class="kpi-value" id="ljTotal">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Entra neste mes</div><div class="kpi-value" id="ljEntra">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem">dinheiro e pix no dia · debito dia seguinte · credito parcela a cada 30 dias</div></div>
@@ -712,7 +717,39 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <button class="btn-update" onclick="exportarLojinhaCSV()">EXPORTAR CSV</button>
     </div>
     <div id="ljListaWrap" class="table-wrap"><div class="empty-state">---</div></div>
-    <div style="color:var(--gray);font-size:0.82rem;margin-top:1rem">Lancado na aba LOJINHA do <a href="https://bjj-vendas-blacksheep.web.app" target="_blank" style="color:var(--gold)">app de vendas</a>, pelos mesmos funcionarios. Produto da loja nao sobe plano no Millbody.</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-top:1rem">Lancado em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>, o app do balcao (um login por unidade). Produto da loja nao sobe plano no Millbody.</div>
+
+    <div class="section-title">CATALOGO DE PRODUTOS</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O preco daqui e o que aparece no app e <strong>nao pode ser mudado no balcao</strong>. Roupa e item avulso o vendedor escreve na hora, com o preco.</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
+      <input id="lcNovoNome" class="vd-sel" placeholder="Produto (ex: Garrafa BlackSheep)">
+      <input id="lcNovoPreco" class="vd-sel" placeholder="Preco" style="max-width:120px">
+      <button class="btn-update" onclick="lcSalvarProduto()">ADICIONAR</button>
+    </div>
+    <div id="lcProdWrap"><div class="empty-state">---</div></div>
+
+    <div class="section-title">SHEEPCOINS DO MES</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">R$ 80 de desconto, uma vez por mes, pra quem fechou o mes passado com 20+ check-ins de Gympass ou TotalPass. So quem esta nesta lista aparece no app do balcao. Da pra puxar os planos OVELHA FIEL ativos do Millbody, tirar quem nao vale mais e por alguem na mao.</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem;align-items:center">
+      <button class="btn-update" onclick="lcPuxarSheep()">PUXAR DO MILLBODY</button>
+      <input id="lcScBusca" class="vd-sel" placeholder="Por alguem na mao: nome no Millbody">
+      <button class="btn-update" onclick="lcBuscarAluno()">BUSCAR</button>
+      <span id="lcScInfo" style="color:var(--gray);font-size:0.78rem"></span>
+    </div>
+    <div id="lcScBuscaWrap"></div>
+    <div id="lcScWrap"><div class="empty-state">---</div></div>
+
+    <div class="section-title">LOGINS DAS UNIDADES (CRIAR AQUI)</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Um login por unidade em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>. A unidade vem do login: quem entra nao escolhe. Pra trocar a senha de um login que ja existe, escreva a nova senha e salve de novo.</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
+      <input id="lcUNome" class="vd-sel" placeholder="Nome (ex: Loja Moema)">
+      <input id="lcUEmail" class="vd-sel" placeholder="Email" type="email">
+      <select id="lcUUnidade" class="vd-sel"></select>
+      <input id="lcUSenha" class="vd-sel" placeholder="Senha inicial (6+)" type="password" autocomplete="new-password">
+      <button class="btn-update" onclick="lcSalvarUsuario()">SALVAR LOGIN</button>
+    </div>
+    <div id="lcUsuariosWrap"><div class="empty-state">---</div></div>
+
   </div>
 
   <!-- TAB 9: ACESSOS (quem ve o dashboard: socios) -->
@@ -2376,6 +2413,7 @@ async function carregarLojinha(silencioso) {
     // a janela serve pro "entra neste mes" e pros proximos meses
     await garantirJanelaVendas().catch(() => {});
     renderLojinha();
+    carregarLojaCadastros();
   } catch (e) {
     document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
   }
@@ -3176,6 +3214,156 @@ function renderAlunosFallback(data, prevData) {
     grid.appendChild(card);
   });
 }
+// --- LOJINHA: cadastros (catalogo, SheepCoins e logins do app do balcao) ---
+// A aba acima mostra as VENDAS (vem do endpoint 'vendas'/listarLoja). Isto aqui fala com a funcao
+// 'loja', que e a do app bjj-loja-blacksheep.web.app: catalogo com preco travado, lista de SheepCoins
+// do mes e os 6 logins (um por unidade).
+const LOJA_API = 'https://us-central1-bjj-blacksheep.cloudfunctions.net/loja';
+let lcProdutos = [], lcUsuarios = [], lcSheep = { alunos: [], usos: [] };
+
+async function lojaApi(body) {
+  const token = await auth.currentUser.getIdToken();
+  const r = await fetch(LOJA_API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+  return j;
+}
+
+async function carregarLojaCadastros() {
+  const periodo = document.getElementById('mesSelector').value;
+  try {
+    const r = await lojaApi({ action: 'painel', periodo });
+    lcProdutos = r.produtos || [];
+    lcUsuarios = r.usuarios || [];
+    lcSheep = r.sheepcoins || { alunos: [], usos: [] };
+    lcRenderProdutos(); lcRenderSheep(); lcRenderUsuarios();
+  } catch (e) {
+    document.getElementById('lcProdWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
+  }
+}
+
+function lcIrLogins() {
+  document.getElementById('lcUsuariosWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => document.getElementById('lcUNome').focus(), 400);
+}
+
+// ── catalogo ──
+function lcRenderProdutos() {
+  const l = lcProdutos;
+  document.getElementById('lcProdWrap').innerHTML = l.length
+    ? '<table><thead><tr><th>Produto</th><th>Preco</th><th>No app</th><th></th></tr></thead><tbody>' + l.map(p => `
+      <tr>
+        <td><input class="vd-sel" style="width:100%" id="lcpn_${p.id}" value="${vdEsc(p.nome)}"></td>
+        <td><input class="vd-sel" style="max-width:110px" id="lcpp_${p.id}" value="${Number(p.preco).toFixed(2).replace('.', ',')}"></td>
+        <td>${p.ativo === false ? '<span style="color:var(--gray)">fora</span>' : '<span style="color:#4CAF50">aparece</span>'}</td>
+        <td style="white-space:nowrap">
+          <span style="cursor:pointer;color:var(--gold);text-decoration:underline dotted" onclick="lcSalvarProduto('${p.id}')">salvar</span>
+          &nbsp;&nbsp;<span style="cursor:pointer;color:var(--gray);text-decoration:underline dotted" onclick="lcAtivarProduto('${p.id}', ${p.ativo === false})">${p.ativo === false ? 'voltar pro app' : 'tirar do app'}</span>
+        </td>
+      </tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhum produto cadastrado</div>';
+}
+async function lcSalvarProduto(id) {
+  const nome = id ? document.getElementById('lcpn_' + id).value : document.getElementById('lcNovoNome').value;
+  const preco = id ? document.getElementById('lcpp_' + id).value : document.getElementById('lcNovoPreco').value;
+  if (!String(nome).trim()) { alert('Escreva o nome do produto'); return; }
+  try {
+    await lojaApi({ action: 'produtoSalvar', id: id || null, nome, preco });
+    if (!id) { document.getElementById('lcNovoNome').value = ''; document.getElementById('lcNovoPreco').value = ''; }
+    await carregarLojaCadastros();
+  } catch (e) { alert(e.message); }
+}
+async function lcAtivarProduto(id, ativo) {
+  try { await lojaApi({ action: 'produtoAtivo', id, ativo }); await carregarLojaCadastros(); }
+  catch (e) { alert(e.message); }
+}
+
+// ── SheepCoins ──
+function lcRenderSheep() {
+  const l = lcSheep.alunos || [], usos = lcSheep.usos || [];
+  const quando = lcSheep.atualizado_em ? new Date(lcSheep.atualizado_em).toLocaleString('pt-BR') : 'nunca';
+  const livres = l.filter(a => !usos.find(u => String(u.aluno_id) === String(a.id))).length;
+  document.getElementById('lcScInfo').textContent = l.length + ' com direito · ' + usos.length + ' ja usaram · ' + livres + ' livres — atualizado ' + quando;
+  document.getElementById('lcScWrap').innerHTML = l.length
+    ? '<table><thead><tr><th>Aluno</th><th>Como entrou</th><th>Usou este mes</th><th></th></tr></thead><tbody>' + l.map(a => {
+        const u = usos.find(x => String(x.aluno_id) === String(a.id));
+        return `<tr>
+          <td>${vdEsc(a.nome)}${a.email ? `<div style="font-size:0.72rem;color:var(--gray)">${vdEsc(a.email)}</div>` : ''}</td>
+          <td style="font-size:0.8rem">${vdEsc(a.plano || '')}</td>
+          <td>${u ? `<span style="color:var(--gold)">${vdEsc(u.motivo || ((u.data || '').split('-').reverse().slice(0, 2).join('/') + ' · ' + (u.unidade || '')))}</span>` : '<span style="color:var(--gray)">nao</span>'}</td>
+          <td><span style="cursor:pointer;color:var(--gray);text-decoration:underline dotted" onclick="lcTirarSheep('${a.id}','${vdEsc(a.nome)}')">tirar</span></td>
+        </tr>`; }).join('') + '</tbody></table>'
+    : '<div class="empty-state">Ninguem com SheepCoins neste mes</div>';
+}
+async function lcPuxarSheep() {
+  document.getElementById('lcScInfo').textContent = 'puxando do Millbody...';
+  try {
+    const r = await lojaApi({ action: 'sheepcoinsPuxar', periodo: document.getElementById('mesSelector').value });
+    await carregarLojaCadastros();
+    alert('Lista atualizada: ' + r.total + ' alunos com direito (' + r.do_millbody + ' vieram dos planos OVELHA FIEL ativos).');
+  } catch (e) { alert(e.message); document.getElementById('lcScInfo').textContent = ''; }
+}
+async function lcTirarSheep(id, nome) {
+  if (!confirm('Tirar ' + nome + ' da lista de SheepCoins deste mes?')) return;
+  try { await lojaApi({ action: 'sheepcoinsAluno', periodo: document.getElementById('mesSelector').value, aluno_id: id, remover: true }); await carregarLojaCadastros(); }
+  catch (e) { alert(e.message); }
+}
+async function lcBuscarAluno() {
+  const termo = document.getElementById('lcScBusca').value.trim();
+  if (termo.length < 3) { alert('Escreva pelo menos 3 letras'); return; }
+  document.getElementById('lcScBuscaWrap').innerHTML = '<div class="empty-state">Procurando...</div>';
+  try {
+    const r = await lojaApi({ action: 'buscarAluno', termo });
+    const l = r.alunos || [];
+    document.getElementById('lcScBuscaWrap').innerHTML = l.length
+      ? '<table><thead><tr><th>Aluno no Millbody</th><th>Email</th><th></th></tr></thead><tbody>' + l.map(a => `
+        <tr><td>${vdEsc(a.nome)}</td><td class="mono">${vdEsc(a.email)}</td>
+        <td><span style="cursor:pointer;color:var(--gold);text-decoration:underline dotted" onclick="lcPorSheep('${a.id}','${vdEsc(a.nome)}','${vdEsc(a.email)}')">dar SheepCoins</span></td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty-state">Ninguem com esse nome</div>';
+  } catch (e) { document.getElementById('lcScBuscaWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`; }
+}
+async function lcPorSheep(id, nome, email) {
+  try {
+    await lojaApi({ action: 'sheepcoinsAluno', periodo: document.getElementById('mesSelector').value, aluno_id: id, nome, email });
+    document.getElementById('lcScBuscaWrap').innerHTML = ''; document.getElementById('lcScBusca').value = '';
+    await carregarLojaCadastros();
+  } catch (e) { alert(e.message); }
+}
+
+// ── logins das unidades ──
+function lcRenderUsuarios() {
+  document.getElementById('lcSemLogin').classList.toggle('hidden', (lcUsuarios || []).length > 0);
+  const sel = document.getElementById('lcUUnidade');
+  if (!sel.options.length) sel.innerHTML = '<option value="">Unidade</option>' + UNIDADES.map(u => `<option value="${u}">${u}</option>`).join('');
+  const l = lcUsuarios;
+  document.getElementById('lcUsuariosWrap').innerHTML = l.length
+    ? '<table><thead><tr><th>Nome</th><th>Email</th><th>Unidade</th><th>Acesso</th><th></th></tr></thead><tbody>' + l.map(u => `
+      <tr>
+        <td>${vdEsc(u.nome)}</td><td class="mono">${vdEsc(u.email)}</td><td>${vdEsc(u.unidade || '—')}</td>
+        <td style="color:${u.ativo ? '#4CAF50' : 'var(--gray)'}">${u.ativo ? 'ativo' : 'desativado'}</td>
+        <td><span style="cursor:pointer;color:var(--gray);text-decoration:underline dotted" onclick="lcAtivarUsuario('${vdEsc(u.email)}', ${!u.ativo})">${u.ativo ? 'desativar' : 'ativar'}</span></td>
+      </tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhum login criado. O primeiro login de cada unidade voce cria aqui.</div>';
+}
+async function lcSalvarUsuario() {
+  const nome = document.getElementById('lcUNome').value.trim();
+  const email = document.getElementById('lcUEmail').value.trim();
+  const unidade = document.getElementById('lcUUnidade').value;
+  const senha = document.getElementById('lcUSenha').value;
+  if (!nome || !email || !unidade) { alert('Preencha nome, email e unidade'); return; }
+  try {
+    const r = await lojaApi({ action: 'usuarioSalvar', nome, email, unidade, senha });
+    document.getElementById('lcUNome').value = ''; document.getElementById('lcUEmail').value = '';
+    document.getElementById('lcUSenha').value = ''; document.getElementById('lcUUnidade').value = '';
+    alert(r.criada ? 'Login criado. Passe o email e a senha pra unidade.' : 'Login atualizado.');
+    await carregarLojaCadastros();
+  } catch (e) { alert(e.message); }
+}
+async function lcAtivarUsuario(email, ativo) {
+  try { await lojaApi({ action: 'usuarioAtivo', email, ativo }); await carregarLojaCadastros(); }
+  catch (e) { alert(e.message); }
+}
+
 </script>
 </body>
 </html>
