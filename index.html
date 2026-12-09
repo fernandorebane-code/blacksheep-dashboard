@@ -39,6 +39,7 @@ body {
   padding: 2rem;
 }
 #loginScreen.hidden { display: none; }
+.hidden { display: none; }
 .login-box {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -689,22 +690,27 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
   <!-- TAB 6b: LOJINHA (produtos da loja, lancados na aba LOJINHA do app de vendas) -->
   <div id="lojinha" class="tab-content">
     <div class="period-label" id="ljLabel">---</div>
+    <div id="ljOutroMes" class="hidden" style="border-left:3px solid var(--gold);background:#141414;padding:1rem;margin-bottom:1rem"></div>
     <div id="lcSemLogin" class="hidden" style="border-left:3px solid var(--gold);background:#141414;padding:1rem;margin-bottom:1rem">
       <div style="font-weight:600;margin-bottom:0.4rem">Nenhuma unidade tem login no app da lojinha</div>
       <div style="color:var(--gray);font-size:0.85rem;margin-bottom:0.8rem">Sem login ninguem entra em bjj-loja-blacksheep.web.app. Crie um por unidade: nome, email, unidade e uma senha inicial.</div>
       <button class="btn-update" onclick="lcIrLogins()">CRIAR OS LOGINS</button>
     </div>
     <div class="kpi-row">
-      <div class="kpi-card"><div class="kpi-label">Vendido no mes</div><div class="kpi-value" id="ljTotal">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Vendido no mes</div><div class="kpi-value" id="ljTotal">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="ljTotalNota">preco cheio, antes do SheepCoins</div></div>
       <div class="kpi-card"><div class="kpi-label">Entra neste mes</div><div class="kpi-value" id="ljEntra">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem">dinheiro e pix no dia · debito dia seguinte · credito parcela a cada 30 dias</div></div>
       <div class="kpi-card"><div class="kpi-label">Vendas / itens</div><div class="kpi-value" id="ljQtd">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Ticket medio</div><div class="kpi-value" id="ljTicket">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Credito / Debito / Pix / Dinheiro</div><div class="kpi-value" id="ljFormas" style="font-size:0.9rem">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">SheepCoins abatidos</div><div class="kpi-value" id="ljSheep">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="ljSheepNota">--</div></div>
     </div>
     <div class="section-title">POR UNIDADE</div>
     <div id="ljUnidadesWrap"><div class="empty-state">---</div></div>
     <div class="section-title">POR PRODUTO</div>
     <div id="ljProdutosWrap"><div class="empty-state">---</div></div>
+    <div class="section-title">OVELHAS FIEIS: O QUE SAIU NO SHEEPCOINS</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Cada ovelha fiel tem R$ 80 por mes. Aparece aqui mesmo quando a compra fica zerada: o produto saiu da loja, so nao entrou dinheiro.</div>
+    <div id="ljSheepWrap" class="table-wrap"><div class="empty-state">---</div></div>
     <div class="section-title">A RECEBER NOS PROXIMOS MESES</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Parcelas de credito e debitos da lojinha que ainda vao cair.</div>
     <div id="ljProximosWrap"><div class="empty-state">---</div></div>
@@ -2391,8 +2397,11 @@ async function ativarFuncionario(email, ativo) {
 // Colecao propria ('lojinha'), fora de 'vendas': produto da loja nao sobe plano no Millbody.
 // A regra de quando o dinheiro cai (vdRecebimentos) e a mesma das vendas; dinheiro conta
 // como o pix, no dia.
-const LJ_PAG = { credito: 'Credito', debito: 'Debito', pix: 'Pix', dinheiro: 'Dinheiro' };
+const LJ_PAG = { credito: 'Credito', debito: 'Debito', pix: 'Pix', dinheiro: 'Dinheiro', sheepcoins: 'SheepCoins' };
 const ljForma = v => v.forma === 'credito' ? 'Credito ' + (v.parcelas || 1) + 'x' : (LJ_PAG[v.forma] || v.forma);
+// preco cheio (antes do desconto) e quanto o SheepCoins abateu
+const ljBruto = v => (v.valor_bruto != null ? v.valor_bruto : (v.valor || 0));
+const ljDesc = v => (v.sheepcoins && v.sheepcoins.desconto) || 0;
 // produto e texto livre: agrupa ignorando maiusculas, acentos e espacos sobrando
 const ljChave = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -2413,6 +2422,7 @@ async function carregarLojinha(silencioso) {
     // a janela serve pro "entra neste mes" e pros proximos meses
     await garantirJanelaVendas().catch(() => {});
     renderLojinha();
+    avisarMesDaLojinha(periodo);
     carregarLojaCadastros();
   } catch (e) {
     document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
@@ -2423,31 +2433,49 @@ async function carregarLojinha(silencioso) {
 function renderLojinha() {
   const vs = lojaMes, periodo = document.getElementById('mesSelector').value;
   const soma = arr => arr.reduce((a, v) => a + (v.valor || 0), 0);
+  const bruto = arr => arr.reduce((a, v) => a + ljBruto(v), 0);
+  const desc = arr => arr.reduce((a, v) => a + ljDesc(v), 0);
   const itens = arr => arr.reduce((a, v) => a + (parseInt(v.qtd, 10) || 1), 0);
   const jan = lojaJanela;
+  const sheepVs = vs.filter(v => v.sheepcoins);
 
-  document.getElementById('ljTotal').textContent = fmtMoeda(soma(vs));
+  document.getElementById('ljTotal').textContent = fmtMoeda(bruto(vs));
+  document.getElementById('ljTotalNota').textContent = desc(vs)
+    ? `${fmtMoeda(desc(vs))} abatidos no SheepCoins, ${fmtMoeda(soma(vs))} em dinheiro`
+    : 'preco cheio, antes do SheepCoins';
+  document.getElementById('ljSheep').textContent = desc(vs) ? fmtMoeda(desc(vs)) : '\u2014';
+  document.getElementById('ljSheepNota').textContent = sheepVs.length
+    ? `${fmtNum(sheepVs.length)} ${sheepVs.length > 1 ? 'ovelhas levaram' : 'ovelha levou'} ${fmtNum(itens(sheepVs))} ${itens(sheepVs) > 1 ? 'itens' : 'item'}`
+    : 'ninguem usou neste mes';
   document.getElementById('ljEntra').textContent = fmtMoeda(vdEntraNoMes(jan, periodo));
   document.getElementById('ljQtd').textContent = `${fmtNum(vs.length)} / ${fmtNum(itens(vs))}`;
-  document.getElementById('ljTicket').textContent = vs.length ? fmtMoeda(soma(vs) / vs.length) : '—';
+  document.getElementById('ljTicket').textContent = vs.length ? fmtMoeda(bruto(vs) / vs.length) : '—';
   const pf = f => soma(vs.filter(v => v.forma === f));
   document.getElementById('ljFormas').textContent = `${fmtMoeda(pf('credito'))} / ${fmtMoeda(pf('debito'))} / ${fmtMoeda(pf('pix'))} / ${fmtMoeda(pf('dinheiro'))}`;
 
-  let tab = '<table><thead><tr><th>Unidade</th><th>Vendas</th><th>Itens</th><th>Credito</th><th>Debito</th><th>Pix</th><th>Dinheiro</th><th>Vendido</th><th>Entra no mes</th></tr></thead><tbody>';
+  let tab = '<table><thead><tr><th>Unidade</th><th>Vendas</th><th>Itens</th><th>Credito</th><th>Debito</th><th>Pix</th><th>Dinheiro</th><th>SheepCoins</th><th>Vendido</th><th>Entra no mes</th></tr></thead><tbody>';
   UNIDADES.forEach(u => {
     const q = vs.filter(v => v.unidade === u), t = f => soma(q.filter(v => v.forma === f));
-    tab += `<tr><td>${u}</td><td class="mono">${q.length}</td><td class="mono">${itens(q)}</td><td class="mono">${fmtMoeda(t('credito'))}</td><td class="mono">${fmtMoeda(t('debito'))}</td><td class="mono">${fmtMoeda(t('pix'))}</td><td class="mono">${fmtMoeda(t('dinheiro'))}</td><td class="mono">${fmtMoeda(soma(q))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan.filter(v => v.unidade === u), periodo))}</td></tr>`;
+    tab += `<tr><td>${u}</td><td class="mono">${q.length}</td><td class="mono">${itens(q)}</td><td class="mono">${fmtMoeda(t('credito'))}</td><td class="mono">${fmtMoeda(t('debito'))}</td><td class="mono">${fmtMoeda(t('pix'))}</td><td class="mono">${fmtMoeda(t('dinheiro'))}</td><td class="mono">${desc(q) ? '-' + fmtMoeda(desc(q)) : '—'}</td><td class="mono">${fmtMoeda(bruto(q))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan.filter(v => v.unidade === u), periodo))}</td></tr>`;
   });
-  tab += `<tr class="total-row"><td>TOTAL</td><td class="mono">${vs.length}</td><td class="mono">${itens(vs)}</td><td class="mono">${fmtMoeda(pf('credito'))}</td><td class="mono">${fmtMoeda(pf('debito'))}</td><td class="mono">${fmtMoeda(pf('pix'))}</td><td class="mono">${fmtMoeda(pf('dinheiro'))}</td><td class="mono">${fmtMoeda(soma(vs))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan, periodo))}</td></tr></tbody></table>`;
+  tab += `<tr class="total-row"><td>TOTAL</td><td class="mono">${vs.length}</td><td class="mono">${itens(vs)}</td><td class="mono">${fmtMoeda(pf('credito'))}</td><td class="mono">${fmtMoeda(pf('debito'))}</td><td class="mono">${fmtMoeda(pf('pix'))}</td><td class="mono">${fmtMoeda(pf('dinheiro'))}</td><td class="mono">${desc(vs) ? '-' + fmtMoeda(desc(vs)) : '—'}</td><td class="mono">${fmtMoeda(bruto(vs))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan, periodo))}</td></tr></tbody></table>`;
   document.getElementById('ljUnidadesWrap').innerHTML = tab;
 
   const porProd = {};
   vs.forEach(v => { const k = ljChave(v.produto) || '(sem nome)'; (porProd[k] = porProd[k] || { nome: v.produto || '(sem nome)', lista: [] }).lista.push(v); });
-  const prods = Object.values(porProd).sort((a, b) => soma(b.lista) - soma(a.lista));
+  const prods = Object.values(porProd).sort((a, b) => bruto(b.lista) - bruto(a.lista));
   document.getElementById('ljProdutosWrap').innerHTML = prods.length
-    ? '<table><thead><tr><th>Produto</th><th>Vendas</th><th>Itens</th><th>Total</th><th>Ticket medio</th></tr></thead><tbody>' +
-      prods.map(p2 => `<tr><td>${vdEsc(p2.nome)}</td><td class="mono">${p2.lista.length}</td><td class="mono">${itens(p2.lista)}</td><td class="mono">${fmtMoeda(soma(p2.lista))}</td><td class="mono">${fmtMoeda(soma(p2.lista) / p2.lista.length)}</td></tr>`).join('') + '</tbody></table>'
+    ? '<table><thead><tr><th>Produto</th><th>Vendas</th><th>Itens</th><th>Vendido</th><th>SheepCoins</th><th>Dinheiro</th><th>Ticket medio</th></tr></thead><tbody>' +
+      prods.map(p2 => `<tr><td>${vdEsc(p2.nome)}</td><td class="mono">${p2.lista.length}</td><td class="mono">${itens(p2.lista)}</td><td class="mono">${fmtMoeda(bruto(p2.lista))}</td><td class="mono">${desc(p2.lista) ? '-' + fmtMoeda(desc(p2.lista)) : '—'}</td><td class="mono">${fmtMoeda(soma(p2.lista))}</td><td class="mono">${fmtMoeda(bruto(p2.lista) / p2.lista.length)}</td></tr>`).join('') + '</tbody></table>'
     : '<div class="empty-state">Nenhuma venda da lojinha neste mes</div>';
+
+  // ── ovelhas fieis: o que saiu com SheepCoins, inclusive quando a compra ficou zerada ──
+  document.getElementById('ljSheepWrap').innerHTML = sheepVs.length
+    ? '<table><thead><tr><th>Data</th><th>Unidade</th><th>Ovelha fiel</th><th>O que levou</th><th>Preco cheio</th><th>Abatido</th><th>Pagou</th><th>Lancado por</th></tr></thead><tbody>' +
+      sheepVs.slice().sort((a, b2) => String(b2.data).localeCompare(String(a.data)))
+        .map(v => `<tr><td class="mono">${(v.data || '').split('-').reverse().slice(0, 2).join('/')}</td><td>${vdEsc(v.unidade)}</td><td>${vdEsc(v.sheepcoins.nome)}</td><td>${vdEsc(v.produto)}${(parseInt(v.qtd, 10) || 1) > 1 ? ' · ' + v.qtd + ' un' : ''}</td><td class="mono">${fmtMoeda(ljBruto(v))}</td><td class="mono">-${fmtMoeda(ljDesc(v))}</td><td class="mono">${v.valor > 0 ? fmtMoeda(v.valor) + ' <span style="color:var(--gray)">' + vdEsc(ljForma(v)) + '</span>' : '<span style="color:var(--gray)">nada</span>'}</td><td>${vdEsc(v.funcionario_nome)}</td></tr>`).join('') +
+      `<tr class="total-row"><td>TOTAL</td><td></td><td class="mono">${fmtNum(new Set(sheepVs.map(v => v.sheepcoins.aluno_id || v.sheepcoins.nome)).size)} ovelhas</td><td class="mono">${itens(sheepVs)} itens</td><td class="mono">${fmtMoeda(bruto(sheepVs))}</td><td class="mono">-${fmtMoeda(desc(sheepVs))}</td><td class="mono">${fmtMoeda(soma(sheepVs))}</td><td></td></tr></tbody></table>`
+    : '<div class="empty-state">Nenhuma ovelha fiel usou o SheepCoins neste mes</div>';
 
   const proximos = [];
   for (let k = 1; k <= 12; k++) {
@@ -2464,15 +2492,38 @@ function renderLojinha() {
 
   const porFunc = {};
   vs.forEach(v => { (porFunc[v.funcionario_email] = porFunc[v.funcionario_email] || { nome: v.funcionario_nome, lista: [] }).lista.push(v); });
-  const funcs = Object.entries(porFunc).sort((a, b) => soma(b[1].lista) - soma(a[1].lista));
+  const funcs = Object.entries(porFunc).sort((a, b) => bruto(b[1].lista) - bruto(a[1].lista));
   document.getElementById('ljFuncWrap').innerHTML = funcs.length
-    ? '<table><thead><tr><th>Funcionario</th><th>Unidades</th><th>Vendas</th><th>Itens</th><th>Total</th></tr></thead><tbody>' +
-      funcs.map(([email, f]) => `<tr><td title="${vdEsc(email)}">${vdEsc(f.nome)}<div style="color:var(--gray);font-size:0.72rem">${vdEsc(email)}</div></td><td>${vdEsc([...new Set(f.lista.map(v => v.unidade))].join(', '))}</td><td class="mono">${f.lista.length}</td><td class="mono">${itens(f.lista)}</td><td class="mono">${fmtMoeda(soma(f.lista))}</td></tr>`).join('') + '</tbody></table>'
+    ? '<table><thead><tr><th>Funcionario</th><th>Unidades</th><th>Vendas</th><th>Itens</th><th>Vendido</th><th>SheepCoins</th></tr></thead><tbody>' +
+      funcs.map(([email, f]) => `<tr><td title="${vdEsc(email)}">${vdEsc(f.nome)}<div style="color:var(--gray);font-size:0.72rem">${vdEsc(email)}</div></td><td>${vdEsc([...new Set(f.lista.map(v => v.unidade))].join(', '))}</td><td class="mono">${f.lista.length}</td><td class="mono">${itens(f.lista)}</td><td class="mono">${fmtMoeda(bruto(f.lista))}</td><td class="mono">${desc(f.lista) ? '-' + fmtMoeda(desc(f.lista)) : '—'}</td></tr>`).join('') + '</tbody></table>'
     : '<div class="empty-state">Nenhuma venda da lojinha neste mes</div>';
   const ff = document.getElementById('ljFiltroFunc'), atual = ff.value;
   ff.innerHTML = '<option value="">TODOS OS FUNCIONARIOS</option>' + funcs.map(([email, f]) => `<option value="${vdEsc(email)}">${vdEsc(f.nome).toUpperCase()}</option>`).join('');
   if (porFunc[atual]) ff.value = atual;
   renderListaLojinha();
+}
+
+// o dashboard abre no ultimo mes com receita de Gympass/Totalpass, que costuma ser o mes
+// passado: sem isto o balconista do mes corrente parece nao ter vendido nada
+async function avisarMesDaLojinha(periodo) {
+  const box = document.getElementById('ljOutroMes');
+  box.classList.add('hidden'); box.innerHTML = '';
+  const hoje = mesAtualStr();
+  if (lojaMes.length || periodo === hoje) return;
+  try {
+    const r = await vendasApi({ action: 'listarLoja', periodo: hoje });
+    const n = (r.vendas || []).length;
+    if (!n) return;
+    box.innerHTML = `<div style="font-weight:600;margin-bottom:0.4rem">Voce esta vendo ${nomeDoMes(periodo)} ${periodo.split('-')[0]}</div>
+      <div style="color:var(--gray);font-size:0.85rem;margin-bottom:0.8rem">A lojinha nao teve venda neste mes, mas tem ${n} ${n > 1 ? 'vendas' : 'venda'} em ${nomeDoMes(hoje)}.</div>
+      <button class="btn-update" onclick="irParaMesDaLojinha('${hoje}')">VER ${String(nomeDoMes(hoje)).toUpperCase()}</button>`;
+    box.classList.remove('hidden');
+  } catch (e) { /* sem aviso e melhor do que um erro na tela */ }
+}
+function irParaMesDaLojinha(p) {
+  const sel = document.getElementById('mesSelector');
+  sel.value = p;
+  sel.dispatchEvent(new Event('change'));
 }
 
 function lojinhaFiltrada() {
@@ -2489,7 +2540,7 @@ function renderListaLojinha() {
     h += `<tr>
       <td class="mono">${(v.data || '').split('-').reverse().slice(0, 2).join('/')}</td>
       <td>${vdEsc(v.unidade)}</td><td>${vdEsc(v.produto)}</td><td class="mono">${parseInt(v.qtd, 10) || 1}</td>
-      <td>${vdEsc(v.cliente || '—')}</td><td>${vdEsc(ljForma(v))}</td><td class="mono">${fmtMoeda(v.valor)}</td>
+      <td>${vdEsc(v.cliente || (v.sheepcoins ? v.sheepcoins.nome : '') || '—')}</td><td>${vdEsc(ljForma(v))}${ljDesc(v) ? `<div style="color:var(--gold);font-size:0.72rem">-${fmtMoeda(ljDesc(v))} SheepCoins</div>` : ''}</td><td class="mono">${fmtMoeda(v.valor)}${ljDesc(v) ? `<div style="color:var(--gray);font-size:0.72rem">de ${fmtMoeda(ljBruto(v))}</div>` : ''}</td>
       <td title="${vdEsc(v.funcionario_email)}">${vdEsc(v.funcionario_nome)}</td>
       <td>${v.tem_comprovante ? `<button class="vd-link" onclick="verComprovanteLoja('${v.id}')">ver</button>` : (vendasEu && vendasEu.owner ? `<button class="vd-link" onclick="excluirLoja('${v.id}')">excluir</button>` : '')}</td>
     </tr>`;
@@ -2511,6 +2562,7 @@ async function verComprovanteLoja(id) {
       <div style="flex:1;min-width:260px">
         <div class="section-title" style="margin-top:0">${vdEsc(v.produto)}${(parseInt(v.qtd, 10) || 1) > 1 ? ' · ' + v.qtd + ' un' : ''}</div>
         <table><tbody>
+          ${ljDesc(v) ? linha('Preco cheio', fmtMoeda(ljBruto(v))) + linha('SheepCoins ' + vdEsc(v.sheepcoins.nome), '-' + fmtMoeda(ljDesc(v))) : ''}
           ${linha('Valor', fmtMoeda(v.valor))}${linha('Pagamento', ljForma(v))}${linha('Unidade', v.unidade)}
           ${linha('Cliente', v.cliente)}${linha('Data', (v.data || '').split('-').reverse().join('/'))}
         </tbody></table>
@@ -2537,9 +2589,10 @@ async function excluirLoja(id) {
 }
 
 function exportarLojinhaCSV() {
-  const cols = ['data', 'unidade', 'produto', 'qtd', 'cliente', 'forma', 'parcelas', 'valor', 'funcionario_nome', 'funcionario_email', 'observacao'];
+  const cols = ['data', 'unidade', 'produto', 'qtd', 'cliente', 'forma', 'parcelas', 'valor_cheio', 'sheepcoins', 'sheepcoins_aluno', 'valor', 'funcionario_nome', 'funcionario_email', 'observacao'];
   const linhas = [cols.join(';')].concat(lojinhaFiltrada().map(v => cols.map(c => {
-    let z = v[c] ?? ''; if (c === 'valor') z = String(z).replace('.', ',');
+    let z = c === 'valor_cheio' ? ljBruto(v) : c === 'sheepcoins' ? (ljDesc(v) || '') : c === 'sheepcoins_aluno' ? (v.sheepcoins ? v.sheepcoins.nome : '') : (v[c] ?? '');
+    if (c === 'valor' || c === 'valor_cheio' || c === 'sheepcoins') z = String(z).replace('.', ',');
     return '"' + String(z).replace(/"/g, '""') + '"';
   }).join(';')));
   const a2 = document.createElement('a');
