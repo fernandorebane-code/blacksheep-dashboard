@@ -655,6 +655,16 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O que mexeu no Millbody sem passar pelo app de vendas. Renovacao de recorrente, Gympass e TotalPass nao entram aqui.</div>
       <div id="vdMbAvisos"></div>
     </div>
+    <div id="vdPixBox" style="display:none">
+      <div class="section-title">PIX QUE CAIU NA CONTA DO INTER</div>
+      <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">
+        Dinheiro que o banco recebeu de verdade, nao o que alguem lancou. Vale so pra conta do Inter
+        (chave CNPJ 31.048.396/0001-70): maquininha PicPay, Asaas e contas pessoais nao aparecem aqui.
+        Pix sem cobranca e alguem que pagou direto na chave, sem passar por app nenhum.
+      </div>
+      <div id="vdPixResumo" style="margin-bottom:0.8rem;color:var(--gray);font-size:0.9rem"></div>
+      <div id="vdPixWrap" class="table-wrap"><div class="empty-state">---</div></div>
+    </div>
     <div class="section-title">POR UNIDADE</div>
     <div id="vdUnidadesWrap"><div class="empty-state">---</div></div>
     <div class="section-title">A RECEBER NOS PROXIMOS MESES</div>
@@ -2197,6 +2207,7 @@ async function carregarVendas(silencioso) {
     vendasJanela = jan.vendas || [];
     vdJanelaPeriodo = periodo;
     renderVendas();
+    carregarPixInter(periodo);
     if (vendasEu.owner) { document.getElementById('vdFuncionarios').style.display = ''; carregarFuncionarios(); carregarMbAvisos(); }
   } catch (e) {
     document.getElementById('vdListaWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
@@ -2221,6 +2232,74 @@ async function vdChecarNovidade() {
 }
 setInterval(vdChecarNovidade, 60000);
 document.addEventListener('visibilitychange', vdChecarNovidade);
+
+// ── Pix recebido na conta do Inter ───────────────────────────────────────────
+// O app de vendas mostra o que foi DECLARADO. Isso aqui e o que o banco RECEBEU.
+// Quando os dois nao batem, o buraco esta aqui, nao na planilha.
+let vdPix = [];
+let vdPixPeriodo = null;
+
+async function carregarPixInter(periodo) {
+  const box = document.getElementById('vdPixBox');
+  try {
+    const r = await vendasApi({ action: 'pixInter', periodo });
+    vdPix = r.pix || [];
+    vdPixPeriodo = periodo;
+    box.style.display = '';
+    renderPixInter();
+  } catch (e) {
+    // quem nao e gestao simplesmente nao ve o bloco, em vez de ver um erro
+    box.style.display = /gest/i.test(e.message) ? 'none' : '';
+    document.getElementById('vdPixWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
+  }
+}
+
+async function puxarPixInter() {
+  const p = vdPixPeriodo || document.getElementById('mesSelector').value;
+  const [a, m] = p.split('-').map(Number);
+  const fim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+  const hoje = mesAtualStr() === p ? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : fim;
+  showLoading();
+  try {
+    const r = await vendasApi({ action: 'pixInterPuxar', de: `${p}-01`, ate: hoje });
+    await carregarPixInter(p);
+    hideLoading();
+    alert(`Conferido no Inter: ${r.encontrados} Pix no periodo${r.novos ? `, ${r.novos} que ainda nao estavam aqui` : ', nada novo'}.`);
+  } catch (e) { hideLoading(); alert(e.message); }
+}
+
+function renderPixInter() {
+  const soma = arr => arr.reduce((a, p) => a + (p.valor || 0) - (p.devolvido || 0), 0);
+  const banco = soma(vdPix);
+  const semCobranca = vdPix.filter(p => !p.txid);
+  // o que foi lancado no app como Pix, pra comparar com o que o banco recebeu
+  const lancadoPix = vendasMes.filter(v => v.forma === 'pix').reduce((a, v) => a + (v.valor || 0), 0);
+  const btn = (vendasEu && vendasEu.owner)
+    ? `<button class="btn-update" onclick="puxarPixInter()" style="margin-left:0.8rem">CONFERIR NO BANCO AGORA</button>` : '';
+  document.getElementById('vdPixResumo').innerHTML =
+    `Caiu na conta: <strong style="color:var(--text)">${fmtMoeda(banco)}</strong> em ${fmtNum(vdPix.length)} Pix` +
+    (semCobranca.length ? ` · <strong style="color:var(--gold)">${fmtNum(semCobranca.length)} direto na chave (${fmtMoeda(soma(semCobranca))})</strong>` : '') +
+    ` · lancado como Pix no app de vendas: ${fmtMoeda(lancadoPix)}` + btn;
+
+  document.getElementById('vdPixWrap').innerHTML = vdPix.length
+    ? '<table><thead><tr><th>Data e hora</th><th>Valor</th><th>Veio de</th><th>Quem pagou</th><th>Identificador</th></tr></thead><tbody>' +
+      vdPix.map(p => {
+        const q = p.pagador_nome || p.info || '--';
+        const origem = p.txid
+          ? '<span style="color:var(--gray)">cobranca da geladeira</span>'
+          : '<span style="color:var(--gold)">direto na chave — ninguem lancou</span>';
+        const dev = p.devolvido ? ` <span style="color:var(--gray)">(devolvido ${fmtMoeda(p.devolvido)})</span>` : '';
+        return `<tr><td class="mono">${vdEsc(vdPixQuando(p))}</td><td class="mono">${fmtMoeda(p.valor)}${dev}</td><td>${origem}</td><td>${vdEsc(q)}</td><td class="mono" style="font-size:0.7rem;color:var(--gray)">${vdEsc(p.e2e || '')}</td></tr>`;
+      }).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhum Pix caiu na conta do Inter neste mes</div>';
+}
+
+// o Inter manda o horario em UTC; aqui vira hora de Sao Paulo
+function vdPixQuando(p) {
+  if (!p.horario) return p.data || '--';
+  const d = new Date(p.horario);
+  return d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
 
 function renderVendas() {
   const vs = vendasMes;
