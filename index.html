@@ -745,6 +745,20 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div id="lcScBuscaWrap"></div>
     <div id="lcScWrap"><div class="empty-state">---</div></div>
 
+    <div class="section-title">CONTA DOS COACHS (VOCE COBRA DEPOIS)</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Coach cadastrado aqui entra na geladeira com o login dele e o que pegar <strong>vai pra conta</strong>, sem teto. Nada desconta na folha sozinho: quando voce cobrar, marque como pago e a conta zera (o historico fica).</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
+      <input id="lcCoNome" class="vd-sel" placeholder="Nome do coach">
+      <input id="lcCoEmail" class="vd-sel" placeholder="Email que ele usa no app" type="email">
+      <select id="lcCoUnidade" class="vd-sel"></select>
+      <button class="btn-update" onclick="lcSalvarCoach()">SALVAR COACH</button>
+    </div>
+    <div id="lcCoachWrap"><div class="empty-state">---</div></div>
+
+    <div class="section-title">CARTEIRAS DOS ALUNOS (DINHEIRO DELES)</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O aluno deposita por Pix na geladeira e vai descontando. <strong>Esse saldo e dinheiro dele</strong>: nao vence e nao zera na virada do mes. O deposito entra no caixa no dia que cai; quando ele consome, nao entra dinheiro novo.</div>
+    <div id="lcCarteirasWrap"><div class="empty-state">---</div></div>
+
     <div class="section-title">LOGINS DAS UNIDADES (CRIAR AQUI)</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Um login por unidade em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>. A unidade vem do login: quem entra nao escolhe. Pra trocar a senha de um login que ja existe, escreva a nova senha e salve de novo.</div>
     <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
@@ -3290,9 +3304,67 @@ async function carregarLojaCadastros() {
     lcUsuarios = r.usuarios || [];
     lcSheep = r.sheepcoins || { alunos: [], usos: [] };
     lcRenderProdutos(); lcRenderSheep(); lcRenderUsuarios();
+    lcCarregarBolsos();
   } catch (e) {
     document.getElementById('lcProdWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
   }
+}
+
+// ── conta dos coachs e carteiras dos alunos ──
+let lcCoaches = [], lcCarteiras = [];
+async function lcCarregarBolsos() {
+  const sel = document.getElementById('lcCoUnidade');
+  if (sel && !sel.options.length) UNIDADES.forEach(u => sel.add(new Option(u.toUpperCase(), u)));
+  try {
+    const [c, w] = await Promise.all([lojaApi({ action: 'coaches' }), lojaApi({ action: 'carteiras' })]);
+    lcCoaches = c.coaches || []; lcCarteiras = w.carteiras || [];
+    lcRenderCoaches(w.depositos_mes || 0);
+  } catch (e) {
+    document.getElementById('lcCoachWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
+  }
+}
+function lcRenderCoaches(depMes) {
+  const l = lcCoaches, devendo = l.reduce((a, c) => a + (c.devendo || 0), 0);
+  document.getElementById('lcCoachWrap').innerHTML = l.length
+    ? `<div style="margin-bottom:0.6rem;color:var(--gold);font-weight:600">Os coachs devem ${fmtMoeda(devendo)} hoje</div>`
+      + '<table><thead><tr><th>Coach</th><th>Unidade</th><th>Consumiu (total)</th><th>Ja pagou</th><th>Deve agora</th><th></th></tr></thead><tbody>'
+      + l.map(c => `<tr>
+          <td>${vdEsc(c.nome || c.email)}<div style="color:var(--gray);font-size:0.74rem">${vdEsc(c.email)}</div></td>
+          <td>${vdEsc(c.unidade || '—')}</td>
+          <td class="mono">${fmtMoeda(c.consumido)}</td>
+          <td class="mono">${fmtMoeda(c.pago)}</td>
+          <td class="mono" style="color:${c.devendo > 0 ? 'var(--gold)' : 'var(--gray)'}">${fmtMoeda(c.devendo)}</td>
+          <td>${c.devendo > 0 ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button>` : ''}</td>
+        </tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhum coach cadastrado ainda.</div>';
+
+  const w = lcCarteiras, saldo = w.reduce((a, c) => a + (c.saldo || 0), 0);
+  document.getElementById('lcCarteirasWrap').innerHTML = w.length
+    ? `<div style="margin-bottom:0.6rem;color:var(--gray)">Depositado neste mes: <strong style="color:var(--white)">${fmtMoeda(depMes)}</strong> · parado nas carteiras agora: <strong style="color:var(--gold)">${fmtMoeda(saldo)}</strong></div>`
+      + '<table><thead><tr><th>Aluno</th><th>Ja depositou</th><th>Ja gastou</th><th>Tem agora</th></tr></thead><tbody>'
+      + w.map(c => `<tr>
+          <td>${vdEsc(c.nome || c.email)}<div style="color:var(--gray);font-size:0.74rem">${vdEsc(c.email)}</div></td>
+          <td class="mono">${fmtMoeda(c.depositado)}</td>
+          <td class="mono">${fmtMoeda(c.gasto)}</td>
+          <td class="mono" style="color:var(--gold)">${fmtMoeda(c.saldo)}</td>
+        </tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-state">Ninguem depositou ainda.</div>';
+}
+async function lcSalvarCoach() {
+  const nome = document.getElementById('lcCoNome').value.trim();
+  const email = document.getElementById('lcCoEmail').value.trim().toLowerCase();
+  const unidade = document.getElementById('lcCoUnidade').value;
+  if (!nome || !email) { alert('Nome e email do coach'); return; }
+  try {
+    await lojaApi({ action: 'coachSalvar', nome, email, unidade });
+    document.getElementById('lcCoNome').value = ''; document.getElementById('lcCoEmail').value = '';
+    await lcCarregarBolsos();
+  } catch (e) { alert(e.message); }
+}
+async function lcCobrarCoach(email, devendo) {
+  if (!confirm(`Marcar ${fmtMoeda(devendo)} como pago? A conta zera e o historico fica.`)) return;
+  try { await lojaApi({ action: 'contaPagar', email }); await lcCarregarBolsos(); }
+  catch (e) { alert(e.message); }
 }
 
 function lcIrLogins() {
