@@ -2498,6 +2498,51 @@ const ljDesc = v => (v.sheepcoins && v.sheepcoins.desconto) || 0;
 // produto e texto livre: agrupa ignorando maiusculas, acentos e espacos sobrando
 const ljChave = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
+// ── O QUE É O QUÊ ───────────────────────────────────────────────────────────
+// O balcão digita como dá: "Pwrde", "Power rade", "Agua", "CAMISETA BRANCA P",
+// "1 resbull, 2 aguas". Pro painel isso é tudo a mesma coisa: isotônico é isotônico,
+// camiseta é camiseta (tanto faz tamanho, cor ou se é masculina). Só a TOALHA separa
+// P de G, porque custam diferente. Nome que não cai em nenhuma regra aparece como foi
+// digitado — produto novo não some do relatório só porque a regra não conhece ele.
+const LJ_TIPOS = [
+  ['Isotônico', /(isoton|power\s*r?a?de|pwrde|pwr\b|gatorade)/],
+  ['Red Bull',  /(red\s*bull|redbull|resbull|red\s*boll|energetic)/],
+  ['Água',      /\bagua/],
+  ['Toalha',    /toalha/],
+  ['Camiseta',  /(camiset|camisa\b)/],
+  ['Regata',    /regata/],
+  ['Top',       /\btop\b/],
+  ['Blusa',     /blusa/],
+  ['Short',     /short/],
+];
+function ljTipo(nome, precoUnit) {
+  const t = ljChave(nome);
+  if (!t) return '(sem nome)';
+  const achados = [...new Set(LJ_TIPOS.filter(([, rx]) => rx.test(t)).map(([c]) => c))];
+  if (!achados.length) return String(nome).trim();
+  // linha antiga com dois produtos digitados juntos: vira "Água + Toalha", sem inventar
+  // divisão de valor nem tamanho de toalha
+  if (achados.length > 1) return achados.sort((a, b) => a.localeCompare(b, 'pt-BR')).join(' + ');
+  if (achados[0] !== 'Toalha') return achados[0];
+  if (/\bp\b|pequen/.test(t)) return 'Toalha P';
+  if (/\bg\b|grand/.test(t)) return 'Toalha G';
+  return precoUnit > 0 ? (precoUnit <= 4 ? 'Toalha P' : 'Toalha G') : 'Toalha';
+}
+
+// venda nova guarda itens[] (cada um com preço); venda antiga só tem o texto do produto
+function ljItensDe(v) {
+  if (Array.isArray(v.itens) && v.itens.length) {
+    return v.itens.map(i => {
+      const qtd = parseInt(i.qtd, 10) || 1;
+      const preco = Number(i.preco) || 0;
+      return { nome: i.nome || '(sem nome)', qtd, valor: Math.round(preco * qtd * 100) / 100, preco };
+    });
+  }
+  const qtd = parseInt(v.qtd, 10) || 1;
+  const b = ljBruto(v);
+  return [{ nome: v.produto || '(sem nome)', qtd, valor: b, preco: qtd ? b / qtd : b }];
+}
+
 async function carregarLojinha(silencioso) {
   const periodo = document.getElementById('mesSelector').value;
   document.getElementById('ljLabel').textContent = `LOJINHA ${nomeDoMes(periodo)} ${periodo.split('-')[0]}`;
@@ -2554,12 +2599,37 @@ function renderLojinha() {
   tab += `<tr class="total-row"><td>TOTAL</td><td class="mono">${vs.length}</td><td class="mono">${itens(vs)}</td><td class="mono">${fmtMoeda(pf('credito'))}</td><td class="mono">${fmtMoeda(pf('debito'))}</td><td class="mono">${fmtMoeda(pf('pix'))}</td><td class="mono">${fmtMoeda(pf('dinheiro'))}</td><td class="mono">${desc(vs) ? '-' + fmtMoeda(desc(vs)) : '—'}</td><td class="mono">${fmtMoeda(bruto(vs))}</td><td class="mono">${fmtMoeda(vdEntraNoMes(jan, periodo))}</td></tr></tbody></table>`;
   document.getElementById('ljUnidadesWrap').innerHTML = tab;
 
+  // agrupa por ITEM, não pelo texto da venda: "Água + Camiseta M" conta nos dois lugares.
+  // O desconto do SheepCoins é da venda inteira, então entra rateado pelo valor de cada item —
+  // assim a soma da coluna continua batendo com o total do mês.
   const porProd = {};
-  vs.forEach(v => { const k = ljChave(v.produto) || '(sem nome)'; (porProd[k] = porProd[k] || { nome: v.produto || '(sem nome)', lista: [] }).lista.push(v); });
-  const prods = Object.values(porProd).sort((a, b) => bruto(b.lista) - bruto(a.lista));
+  vs.forEach(v => {
+    const its = ljItensDe(v);
+    const somaIt = its.reduce((a, i) => a + i.valor, 0) || 1;
+    const bV = ljBruto(v), dV = ljDesc(v);
+    its.forEach(i => {
+      const fatia = i.valor / somaIt;
+      const tipo = ljTipo(i.nome, i.preco);
+      const g = porProd[tipo] = porProd[tipo] || { nome: tipo, qtd: 0, bruto: 0, desc: 0, vendas: new Set(), nomes: new Map() };
+      g.qtd += i.qtd;
+      g.bruto += bV * fatia;
+      g.desc += dV * fatia;
+      g.vendas.add(v.id || v);
+      g.nomes.set(i.nome, (g.nomes.get(i.nome) || 0) + i.qtd);
+    });
+  });
+  const prods = Object.values(porProd).sort((a, b) => b.bruto - a.bruto);
+  // mostra embaixo do nome como aquilo foi digitado no balcão, pra conferir o agrupamento
+  const ljComoDigitado = g => {
+    const l = [...g.nomes.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    if (l.length === 1 && ljChave(l[0]) === ljChave(g.nome)) return '';
+    const mostra = l.slice(0, 4).join(', ') + (l.length > 4 ? ` +${l.length - 4}` : '');
+    return `<div style="color:var(--gray);font-size:0.72rem;margin-top:0.15rem">${vdEsc(mostra)}</div>`;
+  };
   document.getElementById('ljProdutosWrap').innerHTML = prods.length
-    ? '<table><thead><tr><th>Produto</th><th>Vendas</th><th>Itens</th><th>Vendido</th><th>SheepCoins</th><th>Dinheiro</th><th>Ticket medio</th></tr></thead><tbody>' +
-      prods.map(p2 => `<tr><td>${vdEsc(p2.nome)}</td><td class="mono">${p2.lista.length}</td><td class="mono">${itens(p2.lista)}</td><td class="mono">${fmtMoeda(bruto(p2.lista))}</td><td class="mono">${desc(p2.lista) ? '-' + fmtMoeda(desc(p2.lista)) : '—'}</td><td class="mono">${fmtMoeda(soma(p2.lista))}</td><td class="mono">${fmtMoeda(bruto(p2.lista) / p2.lista.length)}</td></tr>`).join('') + '</tbody></table>'
+    ? '<table><thead><tr><th>Produto</th><th>Saiu</th><th>Vendas</th><th>Vendido</th><th>SheepCoins</th><th>Dinheiro</th><th>Preco medio</th></tr></thead><tbody>' +
+      prods.map(g => `<tr><td>${vdEsc(g.nome)}${ljComoDigitado(g)}</td><td class="mono">${fmtNum(g.qtd)}</td><td class="mono">${g.vendas.size}</td><td class="mono">${fmtMoeda(g.bruto)}</td><td class="mono">${g.desc >= 0.005 ? '-' + fmtMoeda(g.desc) : '—'}</td><td class="mono">${fmtMoeda(g.bruto - g.desc)}</td><td class="mono">${fmtMoeda(g.bruto / (g.qtd || 1))}</td></tr>`).join('') +
+      `<tr class="total-row"><td>TOTAL</td><td class="mono">${fmtNum(prods.reduce((a, g) => a + g.qtd, 0))}</td><td class="mono">${vs.length}</td><td class="mono">${fmtMoeda(prods.reduce((a, g) => a + g.bruto, 0))}</td><td class="mono">${desc(vs) ? '-' + fmtMoeda(desc(vs)) : '—'}</td><td class="mono">${fmtMoeda(soma(vs))}</td><td class="mono"></td></tr></tbody></table>`
     : '<div class="empty-state">Nenhuma venda da lojinha neste mes</div>';
 
   // ── ovelhas fieis: o que saiu com SheepCoins, inclusive quando a compra ficou zerada ──
