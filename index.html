@@ -745,9 +745,9 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div id="lcProdWrap"><div class="empty-state">---</div></div>
 
     <div class="section-title">SHEEPCOINS DO MES</div>
-    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">R$ 80 de desconto, uma vez por mes, pra quem fechou o mes passado com 20+ check-ins de Gympass ou TotalPass. So quem esta nesta lista aparece no app do balcao. Da pra puxar os planos OVELHA FIEL ativos do Millbody, tirar quem nao vale mais e por alguem na mao.</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">R$ 80 de desconto, uma vez por mes. A lista e a <strong>planilha de tokens do dia 1</strong> — ninguem que e ovelha fiel pode estar fora dela. Nao vem do Millbody: plano la fica "ativo" pra sempre e trazia gente sem direito. So quem esta nesta lista aparece no app do balcao.</div>
+    <div id="lcScAviso" class="hidden" style="border-left:3px solid var(--gold);background:#141414;padding:0.8rem;margin-bottom:0.8rem;font-size:0.85rem"></div>
     <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem;align-items:center">
-      <button class="btn-update" onclick="lcPuxarSheep()">PUXAR DO MILLBODY</button>
       <input id="lcScBusca" class="vd-sel" placeholder="Por alguem na mao: nome no Millbody">
       <button class="btn-update" onclick="lcBuscarAluno()">BUSCAR</button>
       <span id="lcScInfo" style="color:var(--gray);font-size:0.78rem"></span>
@@ -3567,6 +3567,7 @@ function lcRenderSheep() {
   const quando = lcSheep.atualizado_em ? new Date(lcSheep.atualizado_em).toLocaleString('pt-BR') : 'nunca';
   const livres = l.filter(a => !usos.find(u => String(u.aluno_id) === String(a.id))).length;
   document.getElementById('lcScInfo').textContent = l.length + ' com direito · ' + usos.length + ' ja usaram · ' + livres + ' livres — atualizado ' + quando;
+  lcAvisarRepetidos(l);
   document.getElementById('lcScWrap').innerHTML = l.length
     ? '<table><thead><tr><th>Aluno</th><th>Como entrou</th><th>Usou este mes</th><th></th></tr></thead><tbody>' + l.map(a => {
         const u = usos.find(x => String(x.aluno_id) === String(a.id));
@@ -3578,13 +3579,37 @@ function lcRenderSheep() {
         </tr>`; }).join('') + '</tbody></table>'
     : '<div class="empty-state">Ninguem com SheepCoins neste mes</div>';
 }
-async function lcPuxarSheep() {
-  document.getElementById('lcScInfo').textContent = 'puxando do Millbody...';
-  try {
-    const r = await lojaApi({ action: 'sheepcoinsPuxar', periodo: document.getElementById('mesSelector').value });
-    await carregarLojaCadastros();
-    alert('Lista atualizada: ' + r.total + ' alunos com direito (' + r.do_millbody + ' vieram dos planos OVELHA FIEL ativos).');
-  } catch (e) { alert(e.message); document.getElementById('lcScInfo').textContent = ''; }
+// Nome digitado de dois jeitos vira DUAS ovelhas, cada uma com direito a R$ 80 — foi o que
+// aconteceu com Ruic/Ruich e Jeferson/Jefferson. O app ja recusa na entrada; isto aqui pega
+// o que entrou por fora (planilha carregada por script, por exemplo).
+function lcDistancia(a, c) {
+  const m = a.length, n = c.length;
+  const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === c[j - 1] ? 0 : 1));
+  }
+  return d[m][n];
+}
+function lcMesmaPessoa(a, c) {
+  const x = ljChave(a), y = ljChave(c);
+  if (!x || !y) return false;
+  if (x === y || lcDistancia(x, y) <= 1) return true;
+  const px = x.split(' ').filter(t => t.length > 1), py = y.split(' ').filter(t => t.length > 1);
+  if (px.length < 2 || py.length < 2 || px[0] !== py[0]) return false;
+  const [curto, longo] = px.length <= py.length ? [px, py] : [py, px];
+  return curto.slice(1).every(t => longo.some(z => z === t || lcDistancia(t, z) <= 1));
+}
+function lcAvisarRepetidos(lista) {
+  const box = document.getElementById('lcScAviso');
+  const pares = [];
+  for (let i = 0; i < lista.length; i++) for (let j = i + 1; j < lista.length; j++) {
+    if (lcMesmaPessoa(lista[i].nome, lista[j].nome)) pares.push([lista[i].nome, lista[j].nome]);
+  }
+  if (!pares.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = '<strong>Parece a mesma pessoa duas vezes na lista</strong> — cada nome tem direito a R$ 80 por conta propria, entao vale tirar um:<br>' +
+    pares.map(p => `&bull; ${vdEsc(p[0])} &nbsp;/&nbsp; ${vdEsc(p[1])}`).join('<br>');
+  box.classList.remove('hidden');
 }
 async function lcTirarSheep(id, nome) {
   if (!confirm('Tirar ' + nome + ' da lista de SheepCoins deste mes?')) return;
