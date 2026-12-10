@@ -746,12 +746,12 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div id="lcScWrap"><div class="empty-state">---</div></div>
 
     <div class="section-title">CONTA DOS COACHS (VOCE COBRA DEPOIS)</div>
-    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Coach cadastrado aqui entra na geladeira com o login dele e o que pegar <strong>vai pra conta</strong>, sem teto. Nada desconta na folha sozinho: quando voce cobrar, marque como pago e a conta zera (o historico fica).</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Quem ja tem login no app de vendas ou no de personal <strong>ja entra aqui sozinho</strong> — nao precisa cadastrar de novo. Ele entra na geladeira com o mesmo email e o que pegar vai pra conta, sem teto. Nada desconta na folha: quando voce cobrar, marque como pago e a conta zera (o historico fica). Use NAO POE NA CONTA pra tirar alguem.</div>
     <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
-      <input id="lcCoNome" class="vd-sel" placeholder="Nome do coach">
+      <input id="lcCoNome" class="vd-sel" placeholder="Nome (so se nao estiver na lista)">
       <input id="lcCoEmail" class="vd-sel" placeholder="Email que ele usa no app" type="email">
       <select id="lcCoUnidade" class="vd-sel"></select>
-      <button class="btn-update" onclick="lcSalvarCoach()">SALVAR COACH</button>
+      <button class="btn-update" onclick="lcSalvarCoach()">INCLUIR NA MAO</button>
     </div>
     <div id="lcCoachWrap"><div class="empty-state">---</div></div>
 
@@ -3327,16 +3327,20 @@ function lcRenderCoaches(depMes) {
   const l = lcCoaches, devendo = l.reduce((a, c) => a + (c.devendo || 0), 0);
   document.getElementById('lcCoachWrap').innerHTML = l.length
     ? `<div style="margin-bottom:0.6rem;color:var(--gold);font-weight:600">Os coachs devem ${fmtMoeda(devendo)} hoje</div>`
-      + '<table><thead><tr><th>Coach</th><th>Unidade</th><th>Consumiu (total)</th><th>Ja pagou</th><th>Deve agora</th><th></th></tr></thead><tbody>'
-      + l.map(c => `<tr>
+      + '<table><thead><tr><th>Coach</th><th>Unidade</th><th>Cadastro</th><th>Consumiu (total)</th><th>Ja pagou</th><th>Deve agora</th><th></th></tr></thead><tbody>'
+      + l.map(c => `<tr style="${c.pode ? '' : 'opacity:.45'}">
           <td>${vdEsc(c.nome || c.email)}<div style="color:var(--gray);font-size:0.74rem">${vdEsc(c.email)}</div></td>
           <td>${vdEsc(c.unidade || '—')}</td>
+          <td style="color:var(--gray);font-size:0.78rem">${c.fonte === 'vendas' ? 'app de vendas' : c.fonte === 'personal' ? 'app de personal' : 'na mao'}</td>
           <td class="mono">${fmtMoeda(c.consumido)}</td>
           <td class="mono">${fmtMoeda(c.pago)}</td>
           <td class="mono" style="color:${c.devendo > 0 ? 'var(--gold)' : 'var(--gray)'}">${fmtMoeda(c.devendo)}</td>
-          <td>${c.devendo > 0 ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button>` : ''}</td>
+          <td style="white-space:nowrap">
+            ${c.devendo > 0 ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
+            <button class="btn-update" onclick="lcPodeCoach('${vdEsc(c.email)}', ${!c.pode}, '${vdEsc(c.nome || c.email)}')">${c.pode ? 'NAO POE NA CONTA' : 'LIBERAR'}</button>
+          </td>
         </tr>`).join('') + '</tbody></table>'
-    : '<div class="empty-state">Nenhum coach cadastrado ainda.</div>';
+    : '<div class="empty-state">Ninguem com login no app de vendas ou de personal.</div>';
 
   const w = lcCarteiras, saldo = w.reduce((a, c) => a + (c.saldo || 0), 0);
   document.getElementById('lcCarteirasWrap').innerHTML = w.length
@@ -3360,6 +3364,11 @@ async function lcSalvarCoach() {
     document.getElementById('lcCoNome').value = ''; document.getElementById('lcCoEmail').value = '';
     await lcCarregarBolsos();
   } catch (e) { alert(e.message); }
+}
+async function lcPodeCoach(email, pode, nome) {
+  if (!pode && !confirm(`${nome} deixa de poder pôr na conta?`)) return;
+  try { await lojaApi({ action: 'coachSalvar', email, nome, ativo: pode }); await lcCarregarBolsos(); }
+  catch (e) { alert(e.message); }
 }
 async function lcCobrarCoach(email, devendo) {
   if (!confirm(`Marcar ${fmtMoeda(devendo)} como pago? A conta zera e o historico fica.`)) return;
