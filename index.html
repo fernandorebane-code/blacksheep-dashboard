@@ -3089,6 +3089,7 @@ async function carregarPersonal(silencioso, conferir) {
   if (!silencioso) hideLoading();
 }
 function psStatusMb(a, periodo) {
+  if (a && a.kids) return '<span style="color:var(--gray)">aula de crianca (sem cadastro no Millbody) · cobra igual</span>';
   const mb = a && a.millbody;
   if (!mb) return '<span style="color:var(--gray)">ainda nao conferido</span>';
   if (mb.status !== 'achou') return `<span style="color:var(--red)">${vdEsc(mb.motivo || 'nao achado')}</span>`;
@@ -3140,7 +3141,7 @@ function psRender() {
 
   // quem se cadastrou: TODOS os professores do app, com ou sem check-in no mes
   const alunosPorProf = {};
-  r.alunos.forEach(a => { alunosPorProf[a.professor_email] = (alunosPorProf[a.professor_email] || 0) + 1; });
+  r.alunos.filter(a => !a.kids).forEach(a => { alunosPorProf[a.professor_email] = (alunosPorProf[a.professor_email] || 0) + 1; });
   const nAulas = e => (porProf[e] || {}).aulas || 0;
   const cad = (r.professores || []).slice().sort((a, b) => nAulas(b.email) - nAulas(a.email) || (alunosPorProf[b.email] || 0) - (alunosPorProf[a.email] || 0) || String(a.nome || '').localeCompare(String(b.nome || '')));
   const parados = cad.filter(p => !nAulas(p.email) && !alunosPorProf[p.email]).length;
@@ -3174,7 +3175,7 @@ function psRender() {
         <option value=""${aj === undefined ? ' selected' : ''}>pela regra</option><option value="sim"${aj === true ? ' selected' : ''}>nao desconta</option><option value="nao"${aj === false ? ' selected' : ''}>desconta</option></select>`
         : (aj === true ? 'nao desconta' : aj === false ? 'desconta' : '-')}</td></tr>`; }).join('') + '</tbody></table>';
 
-  const semAula = r.alunos.filter(a => !idsComAula.includes(a.id) && (!prof || a.professor_email === prof));
+  const semAula = r.alunos.filter(a => !a.kids && !idsComAula.includes(a.id) && (!prof || a.professor_email === prof));
   document.getElementById('psAlunosSem').innerHTML = !semAula.length ? '' :
     `Cadastrados sem nenhuma aula neste mes (${semAula.length}): ` + semAula.map(a => vdEsc(a.nome) + (prof ? '' : ` <span style="font-size:0.72rem">(${vdEsc(a.professor_nome || '')})</span>`)).join(', ');
 
