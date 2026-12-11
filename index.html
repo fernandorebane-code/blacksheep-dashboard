@@ -665,6 +665,16 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div id="vdPixResumo" style="margin-bottom:0.8rem;color:var(--gray);font-size:0.9rem"></div>
       <div id="vdPixWrap" class="table-wrap"><div class="empty-state">---</div></div>
     </div>
+    <div id="vdForaBox" style="display:none">
+      <div class="section-title">PIX QUE ENTROU E NAO E DO APP</div>
+      <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">
+        Lido do extrato do Inter. O que veio pelo app ja esta no faturamento e e tirado daqui: primeiro
+        o que nasceu de cobranca nossa (QR do app), depois o que bate com venda lancada pelo nome do
+        aluno, valor e data. Sobra o dinheiro que entrou na conta e ninguem registrou.
+      </div>
+      <div id="vdForaResumo" style="margin-bottom:0.8rem;font-size:0.9rem"></div>
+      <div id="vdForaWrap" class="table-wrap"></div>
+    </div>
     <div class="section-title">POR UNIDADE</div>
     <div id="vdUnidadesWrap"><div class="empty-state">---</div></div>
     <div class="section-title">A RECEBER NOS PROXIMOS MESES</div>
@@ -2245,12 +2255,65 @@ document.addEventListener('visibilitychange', vdChecarNovidade);
 // Quando os dois nao batem, o buraco esta aqui, nao na planilha.
 let vdPix = [];
 let vdPixPeriodo = null;
+let vdFora = null;
+
+// o que entrou de Pix e NAO veio do app — o resto ja esta no faturamento
+async function carregarForaDoApp(periodo) {
+  const box = document.getElementById('vdForaBox');
+  try {
+    vdFora = await vendasApi({ action: 'foraDoApp', periodo });
+    box.style.display = '';
+    renderForaDoApp();
+  } catch (e) { box.style.display = 'none'; }
+}
+
+function renderForaDoApp() {
+  const r = vdFora || {};
+  const dono = vendasEu && vendasEu.owner;
+  const btn = dono ? `<button class="btn-update" onclick="puxarExtrato()" style="margin-left:0.8rem">LER O EXTRATO AGORA</button>` : '';
+  if (!r.tem_extrato) {
+    document.getElementById('vdForaResumo').innerHTML =
+      `<span style="color:var(--gold)">O extrato do Inter ainda nao esta liberado.</span>
+       <span style="color:var(--gray)">Sem ele, Pix pago direto na chave nao aparece em lugar nenhum — a API do banco so mostra o que nasceu de cobranca nossa.
+       No Internet Banking da empresa: Integracoes &rarr; a integracao do app &rarr; marcar <strong>Extrato (somente leitura)</strong>.</span>${btn}`;
+    document.getElementById('vdForaWrap').innerHTML = '';
+    return;
+  }
+  const alerta = r.provavel > 0
+    ? ` · <span style="color:var(--gold)">${fmtMoeda(r.provavel)} com valor batendo mas nome diferente (vale olhar)</span>` : '';
+  document.getElementById('vdForaResumo').innerHTML =
+    `<strong style="color:var(--gold);font-size:1.1rem">${fmtMoeda(r.sozinho)}</strong> entrou na conta e <strong>ninguem lancou</strong>` +
+    ` <span style="color:var(--gray)">· ja estava no app: ${fmtMoeda((r.ja_lancado || 0) + (r.cobrancas_do_app || 0))}</span>${alerta}${btn}`;
+
+  const linhas = (r.lancamentos || []).filter(l => l.situacao !== 'lancado');
+  document.getElementById('vdForaWrap').innerHTML = linhas.length
+    ? '<table><thead><tr><th>Data</th><th>Valor</th><th>Quem pagou</th><th>Situacao</th></tr></thead><tbody>' +
+      linhas.map(l => {
+        const sit = l.situacao === 'sozinho'
+          ? '<span style="color:var(--gold)">ninguem lancou</span>'
+          : `<span style="color:var(--gray)">parece a venda de ${vdEsc((l.venda && l.venda.aluno) || '--')}</span>`;
+        return `<tr><td class="mono">${vdEsc(l.data || '')}</td><td class="mono">${fmtMoeda(l.valor)}</td><td>${vdEsc(l.pagador_nome || '--')}</td><td>${sit}</td></tr>`;
+      }).join('') + '</tbody></table>'
+    : '<div class="empty-state">Tudo que entrou de Pix neste mes ja estava lancado no app</div>';
+}
+
+async function puxarExtrato() {
+  const p = document.getElementById('mesSelector').value;
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  document.getElementById('vdForaResumo').innerHTML = '<span style="color:var(--gray)">Lendo o extrato no banco...</span>';
+  try {
+    const r = await vendasApi({ action: 'extratoPuxar', de: `${p}-01`, ate: hoje });
+    if (r.problemas && r.problemas.length) alert(r.problemas.map(x => `${x.conta}: ${x.erro}`).join('\n'));
+    await carregarForaDoApp(p);
+  } catch (e) { document.getElementById('vdForaResumo').innerHTML = `<span style="color:var(--gold)">${vdEsc(e.message)}</span>`; }
+}
 
 async function carregarPixInter(periodo) {
   const box = document.getElementById('vdPixBox');
   try {
     const r = await vendasApi({ action: 'pixInter', periodo });
     vdPix = r.pix || [];
+    carregarForaDoApp(periodo);
     vdPixPeriodo = periodo;
     box.style.display = '';
     renderPixInter();
