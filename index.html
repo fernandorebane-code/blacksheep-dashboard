@@ -732,6 +732,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <select id="ljFiltroFunc" class="vd-sel"><option value="">TODOS OS FUNCIONARIOS</option></select>
       <button class="btn-update" onclick="exportarLojinhaCSV()">EXPORTAR CSV</button>
     </div>
+    <div id="ljPendentes"></div>
     <div id="ljListaWrap" class="table-wrap"><div class="empty-state">---</div></div>
     <div style="color:var(--gray);font-size:0.82rem;margin-top:1rem">Lancado em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>, o app do balcao (um login por unidade). Produto da loja nao sobe plano no Millbody.</div>
 
@@ -2064,7 +2065,8 @@ document.querySelectorAll('.tab').forEach(tab => {
 const VENDAS_API = 'https://us-central1-bjj-blacksheep.cloudfunctions.net/vendas';
 let vendasMes = [];
 let vendasJanela = []; // vendas dos 12 meses anteriores + o mes, pras parcelas que caem no mes
-let lojaMes = [];      // vendas da lojinha do mes escolhido (aba LOJINHA)
+let lojaMes = [];      // vendas da lojinha do mes escolhido (aba LOJINHA), ja sem Pix pendente
+let lojaPendentes = []; // Pix gerado e ainda nao pago: nao entra em total nenhum
 let lojaJanela = [];   // o mesmo dos 14 meses, pras parcelas de credito da lojinha
 
 // quando cada venda vira dinheiro: credito 1a parcela 30 dias depois e uma a cada
@@ -2561,7 +2563,11 @@ async function carregarLojinha(silencioso) {
       vendasApi({ action: 'versao' }),
     ]);
     vdVersao = ver.versao;
-    lojaMes = r.vendas || [];
+    // Pix ainda nao pago NAO e dinheiro: fica fora das contas ate o banco confirmar
+    // (ou morre sozinho quando a cobranca vence). So aparece como aviso.
+    const todas = r.vendas || [];
+    lojaPendentes = todas.filter(v => v.status === 'aguardando_pix');
+    lojaMes = todas.filter(v => v.status !== 'aguardando_pix');
     // a janela serve pro "entra neste mes" e pros proximos meses
     await garantirJanelaVendas().catch(() => {});
     renderLojinha();
@@ -2574,6 +2580,14 @@ async function carregarLojinha(silencioso) {
 }
 
 function renderLojinha() {
+  // Pix gerado no balcao/geladeira que o banco ainda nao confirmou: avisa, mas nao soma
+  const lp = lojaPendentes || [];
+  document.getElementById('ljPendentes').innerHTML = !lp.length ? '' :
+    `<div style="background:var(--gold-dim);border:1px solid var(--gold);padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.82rem">
+      <strong style="color:var(--gold)">${lp.length} Pix esperando o banco confirmar</strong> — ${fmtMoeda(lp.reduce((s, v) => s + Number(v.valor || 0), 0))} que ainda NAO entrou em nenhum total aqui.
+      ${lp.map(v => `${vdEsc(v.produto || '')} ${fmtMoeda(v.valor)} (${vdEsc(v.funcionario_nome || v.unidade || '')})`).join(' · ')}
+      <div style="color:var(--gray);margin-top:0.3rem">Cobranca vence em 30 min; se ninguem pagar, a venda some sozinha.</div>
+    </div>`;
   const vs = lojaMes, periodo = document.getElementById('mesSelector').value;
   const soma = arr => arr.reduce((a, v) => a + (v.valor || 0), 0);
   const bruto = arr => arr.reduce((a, v) => a + ljBruto(v), 0);
