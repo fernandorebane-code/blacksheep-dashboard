@@ -3141,13 +3141,14 @@ function psRender() {
   // quem se cadastrou: TODOS os professores do app, com ou sem check-in no mes
   const alunosPorProf = {};
   r.alunos.forEach(a => { alunosPorProf[a.professor_email] = (alunosPorProf[a.professor_email] || 0) + 1; });
-  const cad = (r.professores || []).slice().sort((a, b) => (porProf[b.email] || 0) - (porProf[a.email] || 0) || (alunosPorProf[b.email] || 0) - (alunosPorProf[a.email] || 0) || String(a.nome || '').localeCompare(String(b.nome || '')));
-  const parados = cad.filter(p => !porProf[p.email] && !alunosPorProf[p.email]).length;
+  const nAulas = e => (porProf[e] || {}).aulas || 0;
+  const cad = (r.professores || []).slice().sort((a, b) => nAulas(b.email) - nAulas(a.email) || (alunosPorProf[b.email] || 0) - (alunosPorProf[a.email] || 0) || String(a.nome || '').localeCompare(String(b.nome || '')));
+  const parados = cad.filter(p => !nAulas(p.email) && !alunosPorProf[p.email]).length;
   document.getElementById('psCadResumo').textContent = `${cad.length} cadastrado${cad.length === 1 ? '' : 's'}` + (parados ? ` · ${parados} ainda nao usou (nenhum aluno, nenhum check-in)` : '');
   document.getElementById('psCadWrap').innerHTML = !cad.length ? '<div class="empty-state">Ninguem cadastrado ainda</div>' :
     '<table><thead><tr><th>Professor</th><th>Email</th><th>Cadastrou em</th><th>Acesso</th><th>Tipo</th><th>Alunos</th><th>Check-ins no mes</th></tr></thead><tbody>' +
     cad.map(p => {
-      const nAl = alunosPorProf[p.email] || 0, nAu = porProf[p.email] || 0;
+      const nAl = alunosPorProf[p.email] || 0, nAu = nAulas(p.email);
       const acesso = p.pendente ? '<span style="color:var(--gold)">aguardando aprovacao</span>' : p.ativo ? '<span style="color:var(--green)">liberado</span>' : '<span style="color:var(--gray)">desativado</span>';
       const dia = p.solicitado_em ? p.solicitado_em.slice(0, 10).split('-').reverse().join('/') : '-';
       return `<tr${!p.ativo && !p.pendente ? ' style="opacity:.55"' : ''}>
