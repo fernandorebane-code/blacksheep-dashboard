@@ -1194,9 +1194,39 @@ function cotasTP(periodo) {
   return (TP_VIGENCIAS.find(v => p >= v.desde) || TP_VIGENCIAS[TP_VIGENCIAS.length - 1]).pct;
 }
 
-// Unidade com 0% na vigencia nao participa do rateio: fica com o proprio capturado,
-// que sai da base das demais.
+// Valor que a Totalpass paga por visita.
+const TP_VISITA = 40.50;
+
+// REGRA EM VIGOR (desde 11/12/2026): o que conta e ONDE O ALUNO TREINOU, pelo check-in no
+// Millbody, nao onde a Totalpass validou o token. O Alphaville nao tem contrato Totalpass,
+// entao o token de quem treina lá e lancado em outra unidade -- e essa unidade devolve.
+// Quando o mes tem 'totalpass.atendidas' (visitas atendidas por unidade, gravado pelo
+// cruzamento da planilha de tokens com o Millbody), cada unidade recebe atendidas x R$ 40,50.
+// Sem esse dado, cai na regra antiga de cota fixa, abaixo.
 function rateioTP(totalpass, periodo) {
+  const atend = totalpass && totalpass.atendidas;
+  if (atend && UNIDADES.some(n => atend[n])) {
+    const totalRede = totalpass.total_receita || 0;
+    const out = {};
+    UNIDADES.forEach(nome => {
+      const capturado = findUnit(totalpass.unidades, nome)?.receita || 0;
+      out[nome] = { pct: null, atendidas: atend[nome] || 0, capturado,
+                    devido: Math.round((atend[nome] || 0) * TP_VISITA) };
+    });
+    // A soma das visitas arredondadas nao fecha com a receita da rede (o cruzamento nao
+    // cobre 100% dos tokens). Quem atendeu mais absorve a sobra, pro total nao mudar.
+    const maior = UNIDADES.reduce((a, b) => ((atend[b] || 0) > (atend[a] || 0) ? b : a));
+    const somaOutras = UNIDADES.filter(n => n !== maior).reduce((s, n) => s + out[n].devido, 0);
+    out[maior].devido = totalRede - somaOutras;
+    UNIDADES.forEach(n => { out[n].diff = out[n].devido - out[n].capturado; });
+    return out;
+  }
+  return rateioTPcota(totalpass, periodo);
+}
+
+// Regra antiga, por cota fixa da rede. Guardada pros meses que ainda nao tem o cruzamento.
+// Backup do que ela produzia: Firestore backups/rateio_tp_cotafixa_20261211.
+function rateioTPcota(totalpass, periodo) {
   const PCT = cotasTP(periodo);
   const totalRede = totalpass?.total_receita || 0;
   const dentro = UNIDADES.filter(n => PCT[n] > 0);
