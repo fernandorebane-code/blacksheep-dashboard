@@ -2288,15 +2288,19 @@ function renderPixInter() {
     (semCobranca.length ? ` · <strong style="color:var(--gold)">${fmtNum(semCobranca.length)} direto na chave (${fmtMoeda(soma(semCobranca))})</strong>` : '') +
     ` · lancado como Pix no app de vendas: ${fmtMoeda(lancadoPix)}` + btn;
 
+  // Coluna da conta so aparece quando ha mais de um CNPJ conectado — com uma so, seria ruido
+  const contas = new Set(vdPix.map(p => p.conta_id || 'ffr'));
+  const varias = contas.size > 1;
   document.getElementById('vdPixWrap').innerHTML = vdPix.length
-    ? '<table><thead><tr><th>Data e hora</th><th>Valor</th><th>Veio de</th><th>Quem pagou</th><th>Identificador</th></tr></thead><tbody>' +
+    ? `<table><thead><tr><th>Data e hora</th><th>Valor</th>${varias ? '<th>Caiu em</th>' : ''}<th>Veio de</th><th>Quem pagou</th><th>Identificador</th></tr></thead><tbody>` +
       vdPix.map(p => {
         const q = p.pagador_nome || p.info || '--';
         const origem = p.txid
-          ? '<span style="color:var(--gray)">cobranca da geladeira</span>'
+          ? '<span style="color:var(--gray)">cobranca do app (QR)</span>'
           : '<span style="color:var(--gold)">direto na chave — ninguem lancou</span>';
         const dev = p.devolvido ? ` <span style="color:var(--gray)">(devolvido ${fmtMoeda(p.devolvido)})</span>` : '';
-        return `<tr><td class="mono">${vdEsc(vdPixQuando(p))}</td><td class="mono">${fmtMoeda(p.valor)}${dev}</td><td>${origem}</td><td>${vdEsc(q)}</td><td class="mono" style="font-size:0.7rem;color:var(--gray)">${vdEsc(p.e2e || '')}</td></tr>`;
+        const conta = varias ? `<td>${vdEsc(p.conta_nome || p.conta_id || '--')}</td>` : '';
+        return `<tr><td class="mono">${vdEsc(vdPixQuando(p))}</td><td class="mono">${fmtMoeda(p.valor)}${dev}</td>${conta}<td>${origem}</td><td>${vdEsc(q)}</td><td class="mono" style="font-size:0.7rem;color:var(--gray)">${vdEsc(p.e2e || '')}</td></tr>`;
       }).join('') + '</tbody></table>'
     : '<div class="empty-state">Nenhum Pix caiu na conta do Inter neste mes</div>';
 }
