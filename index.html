@@ -853,11 +853,16 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div class="section-title">A DESCONTAR POR PROFESSOR</div>
     <div id="psProfWrap" class="table-wrap"><div class="empty-state">---</div></div>
 
+    <div class="section-title">QUEM SE CADASTROU NO APP</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Todo professor que criou conta no app de personal, inclusive quem ainda nao fez nenhum check-in (a tabela de cima mostra so quem teve aula no mes). <span id="psCadResumo" style="color:var(--gold)"></span></div>
+    <div id="psCadWrap" class="table-wrap"><div class="empty-state">---</div></div>
+
     <div class="section-title">ALUNOS</div>
     <div style="margin-bottom:0.8rem;display:flex;gap:0.8rem;flex-wrap:wrap">
       <select id="psFiltroProf" class="vd-sel" onchange="psRender()"><option value="">TODOS OS PROFESSORES</option></select>
     </div>
     <div id="psAlunosWrap" class="table-wrap"><div class="empty-state">---</div></div>
+    <div id="psAlunosSem" style="color:var(--gray);font-size:0.8rem;margin-top:0.6rem"></div>
 
     <div class="section-title">CHECK-INS DO MES</div>
     <div style="margin-bottom:0.8rem"><button class="btn-update" onclick="psExportarCSV()">EXPORTAR CSV</button></div>
@@ -3133,6 +3138,25 @@ function psRender() {
       <td>${psEu.owner ? `<button class="vd-link" onclick="psFechar('${vdEsc(p.email)}', ${!f})">${f ? 'fechado · reabrir' : 'fechar mes'}</button>` : (f ? 'fechado' : 'aberto')}</td></tr>`; }).join('') +
     `<tr style="font-weight:600"><td>TOTAL</td><td></td><td></td><td class="mono">${aulas.length}</td><td class="mono">${aulas.length - sem.length}</td><td class="mono">${sem.length}</td><td class="mono">${fmtMoeda(sem.reduce((s, a) => s + a.valor, 0))}</td><td></td></tr></tbody></table>`;
 
+  // quem se cadastrou: TODOS os professores do app, com ou sem check-in no mes
+  const alunosPorProf = {};
+  r.alunos.forEach(a => { alunosPorProf[a.professor_email] = (alunosPorProf[a.professor_email] || 0) + 1; });
+  const cad = (r.professores || []).slice().sort((a, b) => (porProf[b.email] || 0) - (porProf[a.email] || 0) || (alunosPorProf[b.email] || 0) - (alunosPorProf[a.email] || 0) || String(a.nome || '').localeCompare(String(b.nome || '')));
+  const parados = cad.filter(p => !porProf[p.email] && !alunosPorProf[p.email]).length;
+  document.getElementById('psCadResumo').textContent = `${cad.length} cadastrado${cad.length === 1 ? '' : 's'}` + (parados ? ` · ${parados} ainda nao usou (nenhum aluno, nenhum check-in)` : '');
+  document.getElementById('psCadWrap').innerHTML = !cad.length ? '<div class="empty-state">Ninguem cadastrado ainda</div>' :
+    '<table><thead><tr><th>Professor</th><th>Email</th><th>Cadastrou em</th><th>Acesso</th><th>Tipo</th><th>Alunos</th><th>Check-ins no mes</th></tr></thead><tbody>' +
+    cad.map(p => {
+      const nAl = alunosPorProf[p.email] || 0, nAu = porProf[p.email] || 0;
+      const acesso = p.pendente ? '<span style="color:var(--gold)">aguardando aprovacao</span>' : p.ativo ? '<span style="color:var(--green)">liberado</span>' : '<span style="color:var(--gray)">desativado</span>';
+      const dia = p.solicitado_em ? p.solicitado_em.slice(0, 10).split('-').reverse().join('/') : '-';
+      return `<tr${!p.ativo && !p.pendente ? ' style="opacity:.55"' : ''}>
+      <td><strong>${vdEsc(p.nome || p.email)}</strong></td><td class="mono" style="font-size:0.72rem">${vdEsc(p.email)}</td>
+      <td class="mono">${dia}</td><td style="font-size:0.78rem">${acesso}</td><td>${psSelRem(p.email, p.remuneracao)}</td>
+      <td class="mono" style="color:${nAl ? 'inherit' : 'var(--gray)'}">${nAl}</td>
+      <td class="mono" style="color:${nAu ? 'inherit' : 'var(--gray)'}">${nAu || '-'}</td></tr>`;
+    }).join('') + '</tbody></table>';
+
   // alunos (do filtro)
   const af = prof ? aulas.filter(a => a.professor_email === prof) : aulas;
   const porAluno = {};
@@ -3148,6 +3172,10 @@ function psRender() {
       <td>${psEu.owner ? `<select class="vd-sel" style="min-width:0" onchange="psAjustar('${x.id}', this.value)">
         <option value=""${aj === undefined ? ' selected' : ''}>pela regra</option><option value="sim"${aj === true ? ' selected' : ''}>nao desconta</option><option value="nao"${aj === false ? ' selected' : ''}>desconta</option></select>`
         : (aj === true ? 'nao desconta' : aj === false ? 'desconta' : '-')}</td></tr>`; }).join('') + '</tbody></table>';
+
+  const semAula = r.alunos.filter(a => !idsComAula.includes(a.id) && (!prof || a.professor_email === prof));
+  document.getElementById('psAlunosSem').innerHTML = !semAula.length ? '' :
+    `Cadastrados sem nenhuma aula neste mes (${semAula.length}): ` + semAula.map(a => vdEsc(a.nome) + (prof ? '' : ` <span style="font-size:0.72rem">(${vdEsc(a.professor_nome || '')})</span>`)).join(', ');
 
   // check-ins
   const ac = [...af].sort((a, b) => b.data.localeCompare(a.data) || a.professor_nome.localeCompare(b.professor_nome));
