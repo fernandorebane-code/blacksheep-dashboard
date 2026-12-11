@@ -868,7 +868,8 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Todo professor que criou conta no app de personal, inclusive quem ainda nao fez nenhum check-in (a tabela de cima mostra so quem teve aula no mes). <span id="psCadResumo" style="color:var(--gold)"></span></div>
     <div id="psCadWrap" class="table-wrap"><div class="empty-state">---</div></div>
 
-    <div class="section-title">ALUNOS</div>
+    <div class="section-title" id="psAlunosTitulo">ALUNOS</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem" id="psAlunosSub">Escolha um professor (ou clique no nome dele na tabela de cima) pra ver TODOS os alunos que ele cadastrou, inclusive quem nao treinou neste mes.</div>
     <div style="margin-bottom:0.8rem;display:flex;gap:0.8rem;flex-wrap:wrap">
       <select id="psFiltroProf" class="vd-sel" onchange="psRender()"><option value="">TODOS OS PROFESSORES</option></select>
     </div>
@@ -3235,20 +3236,28 @@ function psRender() {
 
   // por professor
   const porProf = {};
+  // todo professor aprovado entra na lista, mesmo sem check-in no mes: e por ela que o Fernando
+  // "entra no professor" pra ver os alunos dele (Fernando, 11/12)
+  (r.professores || []).filter(p => p.ativo).forEach(p => {
+    porProf[p.email] = { nome: p.nome || p.email, email: p.email, aulas: 0, com: 0, sem: 0, valor: 0, alunos: new Set() };
+  });
+  (r.alunos || []).forEach(a => { if (porProf[a.professor_email]) porProf[a.professor_email].cadastrados = (porProf[a.professor_email].cadastrados || 0) + 1; });
   aulas.forEach(a => {
     const p = porProf[a.professor_email] = porProf[a.professor_email] || { nome: a.professor_nome, email: a.professor_email, aulas: 0, com: 0, sem: 0, valor: 0, alunos: new Set() };
     p.aulas++; p.alunos.add(a.aluno_id); if (a.cobra) { p.sem++; p.valor += a.valor; } else p.com++;
+    if (p.cadastrados === undefined) p.cadastrados = r.alunos.filter(x => x.professor_email === a.professor_email).length;
   });
-  const lp = Object.values(porProf).sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome));
-  document.getElementById('psProfWrap').innerHTML = !lp.length ? '<div class="empty-state">Nenhum check-in neste mes</div>' :
-    '<table><thead><tr><th>Professor</th><th>Tipo</th><th>Alunos</th><th>Aulas</th><th>Sem locacao</th><th>Com locacao</th><th>Descontar</th><th>Mes</th></tr></thead><tbody>' +
+  const lp = Object.values(porProf).sort((a, b) => b.valor - a.valor || b.aulas - a.aulas || a.nome.localeCompare(b.nome));
+  document.getElementById('psProfWrap').innerHTML = !lp.length ? '<div class="empty-state">Nenhum professor aprovado ainda</div>' :
+    '<table><thead><tr><th>Professor</th><th>Tipo</th><th>Cadastrados</th><th>Com aula no mes</th><th>Aulas</th><th>Sem locacao</th><th>Com locacao</th><th>Descontar</th><th>Mes</th></tr></thead><tbody>' +
     lp.map(p => { const f = !!r.fechados[p.email]; const rem = (r.professores.find(x => x.email === p.email) || {}).remuneracao || 'hora_aula'; return `<tr>
-      <td><button class="vd-link" style="font-size:0.85rem" onclick="document.getElementById('psFiltroProf').value='${vdEsc(p.email)}';psRender()">${vdEsc(p.nome)}</button></td>
+      <td><button class="vd-link" style="font-size:0.85rem" onclick="psVerAlunos('${vdEsc(p.email)}')">${vdEsc(p.nome)}</button></td>
       <td>${psSelRem(p.email, rem)}</td>
+      <td class="mono"><button class="vd-link" style="font-size:0.85rem" onclick="psVerAlunos('${vdEsc(p.email)}')">${p.cadastrados || 0}</button></td>
       <td class="mono">${p.alunos.size}</td><td class="mono">${p.aulas}</td><td class="mono" style="color:var(--green)">${p.com}</td><td class="mono" style="color:var(--amber)">${p.sem}</td>
       <td class="mono" style="font-weight:600">${fmtMoeda(p.valor)}</td>
       <td>${psEu.owner ? `<button class="vd-link" onclick="psFechar('${vdEsc(p.email)}', ${!f})">${f ? 'fechado · reabrir' : 'fechar mes'}</button>` : (f ? 'fechado' : 'aberto')}</td></tr>`; }).join('') +
-    `<tr style="font-weight:600"><td>TOTAL</td><td></td><td></td><td class="mono">${aulas.length}</td><td class="mono">${aulas.length - sem.length}</td><td class="mono">${sem.length}</td><td class="mono">${fmtMoeda(sem.reduce((s, a) => s + a.valor, 0))}</td><td></td></tr></tbody></table>`;
+    `<tr style="font-weight:600"><td>TOTAL</td><td></td><td class="mono">${(r.alunos || []).length}</td><td class="mono">${idsComAula.length}</td><td class="mono">${aulas.length}</td><td class="mono">${aulas.length - sem.length}</td><td class="mono">${sem.length}</td><td class="mono">${fmtMoeda(sem.reduce((s, a) => s + a.valor, 0))}</td><td></td></tr></tbody></table>`;
 
   // quem se cadastrou: TODOS os professores do app, com ou sem check-in no mes
   const alunosPorProf = {};
@@ -3270,23 +3279,39 @@ function psRender() {
       <td class="mono" style="color:${nAu ? 'inherit' : 'var(--gray)'}">${nAu || '-'}</td></tr>`;
     }).join('') + '</tbody></table>';
 
-  // alunos (do filtro)
+  // alunos (do filtro). Com professor escolhido, entra TODO aluno que ele cadastrou — inclusive
+  // quem nao treinou no mes, que e justamente quem o Fernando queria enxergar (11/12).
   const af = prof ? aulas.filter(a => a.professor_email === prof) : aulas;
   const porAluno = {};
+  if (prof) {
+    r.alunos.filter(a => a.professor_email === prof).forEach(a => {
+      porAluno[a.id] = { id: a.id, nome: a.nome, prof: a.professor_nome || '', aulas: 0, sem: 0, valor: 0, motivos: new Set() };
+    });
+  }
   af.forEach(a => { const x = porAluno[a.aluno_id] = porAluno[a.aluno_id] || { id: a.aluno_id, nome: a.aluno_nome, prof: a.professor_nome, aulas: 0, sem: 0, valor: 0, motivos: new Set() }; x.aulas++; if (a.cobra) { x.sem++; x.valor += a.valor; } x.motivos.add(a.motivo); });
-  const la = Object.values(porAluno).sort((a, b) => a.prof.localeCompare(b.prof) || b.valor - a.valor || a.nome.localeCompare(b.nome));
-  document.getElementById('psAlunosWrap').innerHTML = !la.length ? '<div class="empty-state">Nenhum aluno com aula neste mes</div>' :
+  const la = Object.values(porAluno).sort((a, b) => a.prof.localeCompare(b.prof) || b.aulas - a.aulas || b.valor - a.valor || a.nome.localeCompare(b.nome));
+
+  // titulo e resumo da secao
+  const nomeProf = prof ? ((r.professores.find(x => x.email === prof) || {}).nome || prof) : '';
+  document.getElementById('psAlunosTitulo').textContent = prof ? ('ALUNOS DE ' + String(nomeProf).toUpperCase()) : 'ALUNOS';
+  document.getElementById('psAlunosSub').innerHTML = prof
+    ? `${la.length} aluno(s) cadastrado(s) por ${vdEsc(nomeProf)} · ${la.filter(x => x.aulas).length} treinou(aram) em ${periodo.split('-').reverse().join('/')} · `
+      + `<button class="vd-link" onclick="psVerAlunos('')">ver todos os professores</button>`
+    : 'Escolha um professor (ou clique no nome dele na tabela de cima) pra ver TODOS os alunos que ele cadastrou, inclusive quem nao treinou neste mes.';
+  document.getElementById('psAlunosWrap').innerHTML = !la.length ? `<div class="empty-state">${prof ? 'Esse professor ainda nao cadastrou aluno nenhum' : 'Nenhum aluno com aula neste mes'}</div>` :
     '<table><thead><tr><th>Professor</th><th>Aluno</th><th>Aulas</th><th>Com locacao</th><th>Descontar</th><th>No Millbody</th><th>Isento</th><th>So neste mes</th></tr></thead><tbody>' +
     la.map(x => { const a = alunos[x.id] || {}; const aj = (a.ajustes || {})[periodo]; return `<tr>
       <td>${vdEsc(x.prof)}</td><td><strong>${vdEsc(x.nome)}</strong><div class="mono" style="font-size:0.7rem;color:var(--gray)">${vdEsc(a.email || '')}</div></td>
-      <td class="mono">${x.aulas}</td><td class="mono" style="color:${x.sem ? 'var(--amber)' : 'var(--green)'}">${x.sem}</td><td class="mono" style="font-weight:600">${x.valor ? fmtMoeda(x.valor) : '-'}</td>
+      <td class="mono"${x.aulas ? '' : ' style="color:var(--gray)"'}>${x.aulas || '-'}</td><td class="mono" style="color:${x.sem ? 'var(--amber)' : 'var(--green)'}">${x.sem}</td><td class="mono" style="font-weight:600">${x.valor ? fmtMoeda(x.valor) : '-'}</td>
       <td style="font-size:0.78rem">${psStatusMb(a, periodo)}</td>
       <td>${psEu.owner ? `<label style="display:flex;gap:0.3rem;align-items:center;font-size:0.78rem;cursor:pointer"><input type="checkbox"${a.isento ? ' checked' : ''} onchange="psIsentar('${x.id}', this.checked, '${vdEsc(x.nome)}')"> ${a.isento ? 'sim' : 'nao'}</label>` : (a.isento ? 'sim' : '-')}</td>
       <td>${psEu.owner ? `<select class="vd-sel" style="min-width:0" onchange="psAjustar('${x.id}', this.value)">
         <option value=""${aj === undefined ? ' selected' : ''}>pela regra</option><option value="sim"${aj === true ? ' selected' : ''}>nao desconta</option><option value="nao"${aj === false ? ' selected' : ''}>desconta</option></select>`
         : (aj === true ? 'nao desconta' : aj === false ? 'desconta' : '-')}</td></tr>`; }).join('') + '</tbody></table>';
 
-  const semAula = r.alunos.filter(a => !a.kids && !idsComAula.includes(a.id) && (!prof || a.professor_email === prof));
+  // com professor escolhido esses alunos ja estao na tabela acima (com '-' na coluna Aulas),
+  // entao a linha de resumo so aparece na visao geral
+  const semAula = prof ? [] : r.alunos.filter(a => !a.kids && !idsComAula.includes(a.id));
   document.getElementById('psAlunosSem').innerHTML = !semAula.length ? '' :
     `Cadastrados sem nenhuma aula neste mes (${semAula.length}): ` + semAula.map(a => vdEsc(a.nome) + (prof ? '' : ` <span style="font-size:0.72rem">(${vdEsc(a.professor_nome || '')})</span>`)).join(', ');
 
@@ -3297,6 +3322,12 @@ function psRender() {
     ac.map(a => `<tr><td class="mono">${a.data.split('-').reverse().join('/')}</td><td>${vdEsc(a.professor_nome)}</td><td>${vdEsc(a.aluno_nome)}${a.dupla ? ' <span style="color:var(--gray);font-size:0.7rem">(dupla)</span>' : ''}</td><td>${vdEsc(a.unidade)}</td>
       <td style="font-size:0.78rem;color:${a.cobra ? (a.pendente ? 'var(--red)' : 'var(--amber)') : 'var(--green)'}">${vdEsc(a.motivo)}</td><td class="mono">${a.valor ? fmtMoeda(a.valor) : '-'}</td>
       ${psEu.owner ? `<td><button class="vd-link" style="color:var(--gray)" onclick="psExcluir('${a.id}')">excluir</button></td>` : ''}</tr>`).join('') + '</tbody></table>';
+}
+// entra no professor: filtra os alunos dele e rola ate a lista
+function psVerAlunos(email) {
+  document.getElementById('psFiltroProf').value = email || '';
+  psRender();
+  if (email) document.getElementById('psAlunosTitulo').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function psAjustar(aluno_id, v) {
   try { await psApi({ action: 'ajustar', aluno_id, mes: psDados.mes, tem_plano: v === 'sim' ? true : v === 'nao' ? false : null }); carregarPersonal(true); } catch (e) { alert(e.message); }
