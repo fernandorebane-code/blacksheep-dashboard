@@ -3825,16 +3825,22 @@ async function lcAtivarProduto(id, ativo) {
 function lcRenderSheep() {
   const l = lcSheep.alunos || [], usos = lcSheep.usos || [];
   const quando = lcSheep.atualizado_em ? new Date(lcSheep.atualizado_em).toLocaleString('pt-BR') : 'nunca';
-  const livres = l.filter(a => !usos.find(u => String(u.aluno_id) === String(a.id))).length;
-  document.getElementById('lcScInfo').textContent = l.length + ' com direito · ' + usos.length + ' ja usaram · ' + livres + ' livres — atualizado ' + quando;
+  // "ja usou" = bonus gasto no saldo (balcao, geladeira, dobra ou troca marcada na mao),
+  // nao so a colecao antiga loja_sheepcoins_uso
+  const jaUsou = a => (a.gasto || 0) > 0 || !!usos.find(u => String(u.aluno_id) === String(a.id));
+  const usaram = l.filter(jaUsou).length, livres = l.length - usaram;
+  document.getElementById('lcScInfo').textContent = l.length + ' com direito · ' + usaram + ' ja trocaram · ' + livres + ' ainda com os R$ 80 — atualizado ' + quando;
   lcAvisarRepetidos(l);
   document.getElementById('lcScWrap').innerHTML = l.length
-    ? '<table><thead><tr><th>Aluno</th><th>Como entrou</th><th>Usou este mes</th><th></th></tr></thead><tbody>' + l.map(a => {
+    ? '<table><thead><tr><th>Aluno</th><th>Como entrou</th><th>Trocou este mes</th><th>Ainda tem</th><th></th></tr></thead><tbody>' + l.map(a => {
         const u = usos.find(x => String(x.aluno_id) === String(a.id));
+        const comoUsou = u ? vdEsc(u.motivo || ((u.data || '').split('-').reverse().slice(0, 2).join('/') + ' · ' + (u.unidade || '')))
+          : (a.gasto || 0) > 0 ? (a.trocou ? vdEsc(a.trocou) : 'trocou ' + fmtMoeda(a.gasto)) : '';
         return `<tr>
           <td>${vdEsc(a.nome)}${a.email ? `<div style="font-size:0.72rem;color:var(--gray)">${vdEsc(a.email)}</div>` : ''}</td>
           <td style="font-size:0.8rem">${vdEsc(a.plano || '')}</td>
-          <td>${u ? `<span style="color:var(--gold)">${vdEsc(u.motivo || ((u.data || '').split('-').reverse().slice(0, 2).join('/') + ' · ' + (u.unidade || '')))}</span>` : '<span style="color:var(--gray)">nao</span>'}</td>
+          <td>${comoUsou ? `<span style="color:var(--gold)">${comoUsou}</span>` : '<span style="color:var(--gray)">nao</span>'}</td>
+          <td class="mono" style="color:${(a.saldo || 0) > 0 ? 'var(--white)' : 'var(--gray)'}">${a.tem_credito ? fmtMoeda(a.saldo || 0) : '—'}</td>
           <td><span style="cursor:pointer;color:var(--gray);text-decoration:underline dotted" onclick="lcTirarSheep('${a.id}','${vdEsc(a.nome)}')">tirar</span></td>
         </tr>`; }).join('') + '</tbody></table>'
     : '<div class="empty-state">Ninguem com SheepCoins neste mes</div>';
