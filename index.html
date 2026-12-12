@@ -1198,27 +1198,41 @@ function cotasTP(periodo) {
 // Valor que a Totalpass paga por visita.
 const TP_VISITA = 40.50;
 
-// REGRA EM VIGOR (desde 11/12/2026): o que conta e ONDE O ALUNO TREINOU, pelo check-in no
-// Millbody, nao onde a Totalpass validou o token. O Alphaville nao tem contrato Totalpass,
-// entao o token de quem treina lá e lancado em outra unidade -- e essa unidade devolve.
-// Quando o mes tem 'totalpass.atendidas' (visitas atendidas por unidade, gravado pelo
-// cruzamento da planilha de tokens com o Millbody), cada unidade recebe atendidas x R$ 40,50.
-// Sem esse dado, cai na regra antiga de cota fixa, abaixo.
+// REGRA EM VIGOR: o que conta e ONDE O ALUNO TREINOU, pelo check-in no Millbody, nao onde a
+// Totalpass validou o token. Uma excecao: a aula coringa das 23h da Vila conta na unidade
+// onde o token foi validado.
+// 'totalpass.valores' traz o valor devido a cada unidade (fonte da verdade do acerto, e o
+// que fecha com o que a Totalpass pagou no mes). 'totalpass.atendidas' traz as visitas que
+// originaram esse valor, para exibicao -- as visitas vem arredondadas, entao visitas x R$ 40,50
+// nao reproduz o centavo do valor; por isso o valor manda quando existe.
+// 'totalpass.fora_do_rateio' lista unidades com contrato proprio no mes (o Alphaville de
+// jan a ago/2026, que era TP4 e validava por conta dele): a receita delas fica com elas e
+// sai da base dividida entre as outras. Sem nada disso, cai na regra antiga de cota fixa.
 function rateioTP(totalpass, periodo) {
+  const val = totalpass && totalpass.valores;
   const atend = totalpass && totalpass.atendidas;
-  if (atend && UNIDADES.some(n => atend[n])) {
-    const totalRede = totalpass.total_receita || 0;
+  if ((val && UNIDADES.some(n => val[n])) || (atend && UNIDADES.some(n => atend[n]))) {
+    const fora = (totalpass.fora_do_rateio || []);
+    const dentro = UNIDADES.filter(n => !fora.includes(n));
+    const cap = {};
+    UNIDADES.forEach(n => { cap[n] = findUnit(totalpass.unidades, n)?.receita || 0; });
+    const base = (totalpass.total_receita || 0) - fora.reduce((s, n) => s + cap[n], 0);
+
     const out = {};
     UNIDADES.forEach(nome => {
-      const capturado = findUnit(totalpass.unidades, nome)?.receita || 0;
-      out[nome] = { pct: null, atendidas: atend[nome] || 0, capturado,
-                    devido: Math.round((atend[nome] || 0) * TP_VISITA) };
+      const devido = fora.includes(nome) ? cap[nome]
+        : (val && val[nome] != null ? val[nome]
+                                    : Math.round((atend?.[nome] || 0) * TP_VISITA));
+      out[nome] = { pct: null, atendidas: atend?.[nome] || 0, fora: fora.includes(nome),
+                    capturado: cap[nome], devido };
     });
-    // A soma das visitas arredondadas nao fecha com a receita da rede (o cruzamento nao
-    // cobre 100% dos tokens). Quem atendeu mais absorve a sobra, pro total nao mudar.
-    const maior = UNIDADES.reduce((a, b) => ((atend[b] || 0) > (atend[a] || 0) ? b : a));
-    const somaOutras = UNIDADES.filter(n => n !== maior).reduce((s, n) => s + out[n].devido, 0);
-    out[maior].devido = totalRede - somaOutras;
+    // Se o valor nao vem gravado, visitas x R$ 40,50 nao fecha com a base (as visitas estao
+    // arredondadas). Quem atendeu mais absorve a sobra, pro total do mes nao mudar.
+    if (!val && dentro.length) {
+      const maior = dentro.reduce((a, b) => ((atend?.[b] || 0) > (atend?.[a] || 0) ? b : a));
+      const somaOutras = dentro.filter(n => n !== maior).reduce((s, n) => s + out[n].devido, 0);
+      out[maior].devido = base - somaOutras;
+    }
     UNIDADES.forEach(n => { out[n].diff = out[n].devido - out[n].capturado; });
     return out;
   }
