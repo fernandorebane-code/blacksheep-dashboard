@@ -724,6 +724,11 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div class="kpi-card"><div class="kpi-label">Credito / Debito / Pix / Dinheiro</div><div class="kpi-value" id="ljFormas" style="font-size:0.9rem">--</div></div>
       <div class="kpi-card"><div class="kpi-label">SheepCoins abatidos</div><div class="kpi-value" id="ljSheep">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="ljSheepNota">--</div></div>
     </div>
+    <div class="section-title">POR DIA</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Clique num dia pra ver o que foi vendido e o que saiu no SheepCoins naquele dia. O numero de cima e o vendido; o de baixo, em lime, e o que foi abatido no SheepCoins.</div>
+    <div id="ljCalWrap" style="overflow-x:auto;margin-bottom:0.8rem"></div>
+    <div id="ljDiaResumo"></div>
+
     <div class="section-title">POR UNIDADE</div>
     <div id="ljUnidadesWrap"><div class="empty-state">---</div></div>
     <div class="section-title">POR PRODUTO</div>
@@ -2123,6 +2128,7 @@ let vendasJanela = []; // vendas dos 12 meses anteriores + o mes, pras parcelas 
 let lojaMes = [];      // vendas da lojinha do mes escolhido (aba LOJINHA), ja sem Pix pendente
 let lojaPendentes = []; // Pix gerado e ainda nao pago: nao entra em total nenhum
 let lojaJanela = [];   // o mesmo dos 14 meses, pras parcelas de credito da lojinha
+let ljDia = '';        // dia escolhido no calendario da LOJINHA ('' = mes inteiro)
 
 // quando cada venda vira dinheiro: credito 1a parcela 30 dias depois e uma a cada
 // 30 dias; debito no dia seguinte; pix e dinheiro (lojinha) no dia. Centavos que
@@ -2678,6 +2684,7 @@ async function carregarLojinha(silencioso) {
     // Pix ainda nao pago NAO e dinheiro: fica fora das contas ate o banco confirmar
     // (ou morre sozinho quando a cobranca vence). So aparece como aviso.
     const todas = r.vendas || [];
+    if (ljDia && ljDia.slice(0, 7) !== periodo) ljDia = '';  // mudou de mes: volta pro mes inteiro
     lojaPendentes = todas.filter(v => v.status === 'aguardando_pix');
     lojaMes = todas.filter(v => v.status !== 'aguardando_pix');
     // a janela serve pro "entra neste mes" e pros proximos meses
@@ -2794,6 +2801,72 @@ function renderLojinha() {
   const ff = document.getElementById('ljFiltroFunc'), atual = ff.value;
   ff.innerHTML = '<option value="">TODOS OS FUNCIONARIOS</option>' + funcs.map(([email, f]) => `<option value="${vdEsc(email)}">${vdEsc(f.nome).toUpperCase()}</option>`).join('');
   if (porFunc[atual]) ff.value = atual;
+  ljRenderCalendario();
+  renderListaLojinha();
+}
+
+// CALENDARIO DO MES (Fernando, 12/12: "um calendario q eu clico e vejo quanto
+// tivemos de vendas ou troca de sheepcoins"). O dia escolhido filtra os LANCAMENTOS
+// (e o CSV) e abre um resumo em cima; clicar de novo volta pro mes inteiro.
+const LJ_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
+function ljRenderCalendario() {
+  const vs = lojaMes || [], periodo = document.getElementById('mesSelector').value;
+  const [ano, mes] = periodo.split('-').map(Number);
+  const porDia = {};
+  vs.forEach(v => {
+    const d = String(v.data || '').slice(0, 10);
+    if (!d) return;
+    const g = porDia[d] = porDia[d] || { vendas: 0, itens: 0, bruto: 0, desc: 0, pago: 0 };
+    g.vendas++; g.itens += parseInt(v.qtd, 10) || 1;
+    g.bruto += ljBruto(v); g.desc += ljDesc(v); g.pago += Number(v.valor || 0);
+  });
+  // o mes comeca no dia da semana certo, com as casas vazias antes dele
+  const ultimo = new Date(ano, mes, 0).getDate(), inicio = new Date(ano, mes - 1, 1).getDay();
+  const hoje = new Date();
+  const hojeStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  const celula = (dia) => {
+    if (!dia) return '<td style="border:1px solid var(--border);height:62px;background:transparent"></td>';
+    const d = `${periodo}-${String(dia).padStart(2, '0')}`, g = porDia[d];
+    const sel = ljDia === d, eHoje = d === hojeStr;
+    const fundo = sel ? 'var(--gold-dim)' : g ? 'var(--surface2)' : 'transparent';
+    const borda = sel ? '2px solid var(--gold)' : eHoje ? '1px solid var(--gray)' : '1px solid var(--border)';
+    return `<td onclick="ljVerDia('${d}')" style="border:${borda};background:${fundo};height:62px;vertical-align:top;padding:0.3rem 0.4rem;cursor:pointer;min-width:62px">
+      <div style="font-size:0.7rem;color:${g ? 'var(--white)' : 'var(--gray)'}">${dia}</div>
+      ${g ? `<div class="mono" style="font-size:0.78rem;font-weight:600">${fmtMoeda(g.bruto)}</div>` : ''}
+      ${g && g.desc >= 0.005 ? `<div class="mono" style="font-size:0.68rem;color:var(--gold)">-${fmtMoeda(g.desc)}</div>` : ''}</td>`;
+  };
+  let h = '<table style="border-collapse:collapse;width:100%;min-width:460px"><thead><tr>' +
+    LJ_SEM.map(x => `<th style="font-size:0.68rem;color:var(--gray);font-weight:600;padding:0.2rem 0.4rem;text-align:left">${x.toUpperCase()}</th>`).join('') + '</tr></thead><tbody><tr>';
+  for (let i = 0; i < inicio; i++) h += celula(0);
+  for (let dia = 1; dia <= ultimo; dia++) {
+    if ((inicio + dia - 1) % 7 === 0 && dia > 1) h += '</tr><tr>';
+    h += celula(dia);
+  }
+  for (let i = (inicio + ultimo) % 7; i && i < 7; i++) h += celula(0);
+  document.getElementById('ljCalWrap').innerHTML = h + '</tr></tbody></table>';
+
+  const box = document.getElementById('ljDiaResumo');
+  if (!ljDia) {
+    const dias = Object.entries(porDia).sort((a, c) => c[1].bruto - a[1].bruto);
+    box.innerHTML = !dias.length ? '' :
+      `<div style="color:var(--gray);font-size:0.82rem">${dias.length} ${dias.length > 1 ? 'dias' : 'dia'} com venda neste mes · melhor dia: ${dias[0][0].split('-').reverse().slice(0, 2).join('/')} com ${fmtMoeda(dias[0][1].bruto)}</div>`;
+    return;
+  }
+  const g = porDia[ljDia] || { vendas: 0, itens: 0, bruto: 0, desc: 0, pago: 0 };
+  const doDia = vs.filter(v => String(v.data || '').slice(0, 10) === ljDia);
+  const sc = doDia.filter(v => v.sheepcoins);
+  box.innerHTML = `<div style="border-left:3px solid var(--gold);background:var(--surface);padding:0.9rem 1rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+      <div style="font-weight:700">${ljDia.split('-').reverse().join('/')}</div>
+      <button class="vd-link" onclick="ljVerDia('')">ver o mes inteiro</button>
+    </div>
+    <div style="font-size:0.85rem;margin-top:0.4rem">${g.vendas ? `<strong>${fmtMoeda(g.bruto)}</strong> vendido em ${fmtNum(g.vendas)} ${g.vendas > 1 ? 'vendas' : 'venda'} (${fmtNum(g.itens)} ${g.itens > 1 ? 'itens' : 'item'}) · <strong>${fmtMoeda(g.pago)}</strong> em dinheiro` : 'Nenhuma venda neste dia'}</div>
+    ${sc.length ? `<div style="font-size:0.85rem;color:var(--gold);margin-top:0.3rem">${fmtMoeda(g.desc)} trocados no SheepCoins por ${fmtNum(sc.length)} ${sc.length > 1 ? 'ovelhas' : 'ovelha'}: ${sc.map(v => vdEsc(v.sheepcoins.nome) + ' (' + vdEsc(v.produto || '') + ')').join(' · ')}</div>` : (g.vendas ? '<div style="color:var(--gray);font-size:0.82rem;margin-top:0.3rem">Nenhuma troca de SheepCoins neste dia</div>' : '')}
+  </div>`;
+}
+function ljVerDia(d) {
+  ljDia = (d && d === ljDia) ? '' : d;
+  ljRenderCalendario();
   renderListaLojinha();
 }
 
@@ -2822,12 +2895,13 @@ function irParaMesDaLojinha(p) {
 
 function lojinhaFiltrada() {
   const fu = document.getElementById('ljFiltroUnidade').value, ff = document.getElementById('ljFiltroFunc').value;
-  return lojaMes.filter(v => (!fu || v.unidade === fu) && (!ff || v.funcionario_email === ff));
+  return lojaMes.filter(v => (!fu || v.unidade === fu) && (!ff || v.funcionario_email === ff)
+    && (!ljDia || String(v.data || '').slice(0, 10) === ljDia));
 }
 
 function renderListaLojinha() {
   const lista = lojinhaFiltrada();
-  if (!lista.length) { document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${lojaMes.length ? 'Nenhuma venda com esses filtros' : 'Nenhuma venda da lojinha neste mes'}</div>`; return; }
+  if (!lista.length) { document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${lojaMes.length ? (ljDia ? 'Nenhuma venda em ' + ljDia.split('-').reverse().join('/') : 'Nenhuma venda com esses filtros') : 'Nenhuma venda da lojinha neste mes'}</div>`; return; }
   let h = '<table><thead><tr><th>Data</th><th>Unidade</th><th>Produto</th><th>Qtd</th><th>Cliente</th><th>Pagamento</th><th>Valor</th><th>Funcionario</th><th></th></tr></thead><tbody>';
   lista.forEach(v => {
     const nota = [...(v.divergencias || []), v.observacao ? 'Obs: ' + v.observacao : ''].filter(Boolean).join(' | ');
