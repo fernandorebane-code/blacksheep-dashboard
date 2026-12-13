@@ -769,7 +769,14 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <span id="lcScInfo" style="color:var(--gray);font-size:0.78rem"></span>
     </div>
     <div id="lcScBuscaWrap"></div>
-    <div id="lcScWrap"><div class="empty-state">---</div></div>
+    <div id="lcScResumo"></div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin:1rem 0 0.8rem;align-items:center">
+      <input id="lcScFiltro" class="vd-sel" placeholder="Essa pessoa ja pegou? escreva o nome" oninput="lcFiltrarSheep()" style="min-width:280px">
+      <button class="btn-update" id="lcScBtTodos" onclick="lcVerTodosSheep()">VER A LISTA TODA</button>
+      <button class="btn-update" onclick="lcExportarSheepCSV()">EXPORTAR CSV</button>
+    </div>
+    <div id="lcScAchados"></div>
+    <div id="lcScWrap" class="hidden"><div class="empty-state">---</div></div>
 
     <div class="section-title">CONTA DOS COACHS (VOCE COBRA DEPOIS)</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Quem ja tem login no app de vendas ou no de personal <strong>ja entra aqui sozinho</strong> — nao precisa cadastrar de novo. Ele entra na geladeira com o mesmo email e o que pegar vai pra conta, sem teto. Nada desconta na folha: quando voce cobrar, marque como pago e a conta zera (o historico fica). Use NAO POE NA CONTA pra tirar alguem.</div>
@@ -3760,6 +3767,7 @@ async function carregarLojaCadastros() {
     lcProdutos = r.produtos || [];
     lcUsuarios = r.usuarios || [];
     lcSheep = r.sheepcoins || { alunos: [], usos: [] };
+    lcSheep.periodo = r.periodo || periodo;  // o resumo e o CSV precisam saber de que mes e
     lcRenderProdutos(); lcRenderSheep(); lcRenderUsuarios();
     lcCarregarBolsos();
   } catch (e) {
@@ -3870,15 +3878,104 @@ async function lcAtivarProduto(id, ativo) {
 }
 
 // ── SheepCoins ──
+// A lista passa de 190 nomes e ninguem le 190 linhas pra saber como esta o mes. O que
+// aparece de cara e o placar: quantos pegaram, quanto saiu, quanto ainda esta parado e
+// quanto tempo falta. Nome a nome so quando ele procura alguem, ou quando pede a lista
+// toda (Fernando, 13/12/2026: "a visualizacao precisa ser simples").
+// "ja usou" = bonus gasto no saldo (balcao, geladeira, dobra ou troca marcada na mao),
+// nao so a colecao antiga loja_sheepcoins_uso
+function lcUsou(a) {
+  const usos = lcSheep.usos || [];
+  return (a.gasto || 0) > 0 || !!usos.find(u => String(u.aluno_id) === String(a.id));
+}
+function lcDiasAteVencer() {
+  if (!lcSheep.vence_em) return null;
+  const [A, M, D] = String(lcSheep.vence_em).split('-').map(Number);
+  const fim = new Date(A, M - 1, D), hj = new Date();
+  return Math.ceil((fim - new Date(hj.getFullYear(), hj.getMonth(), hj.getDate())) / 86400000);
+}
+function lcBarra(feito, total, cor) {
+  const pct = total ? Math.round(feito / total * 100) : 0;
+  return `<div style="background:#1c1c1a;height:10px;border-radius:5px;overflow:hidden">
+    <div style="background:${cor};height:100%;width:${pct}%"></div></div>`;
+}
+function lcRenderSheepResumo() {
+  const l = lcSheep.alunos || [];
+  const box = document.getElementById('lcScResumo');
+  if (!box) return;
+  if (!l.length) { box.innerHTML = ''; return; }
+  const usaram = l.filter(lcUsou), livres = l.filter(a => !lcUsou(a));
+  const saiu = usaram.reduce((t, a) => t + (a.gasto || 0), 0);
+  const parado = l.reduce((t, a) => t + (a.saldo || 0), 0);
+  const pct = Math.round(usaram.length / l.length * 100);
+  const dias = lcDiasAteVencer();
+  // de onde cada um veio: a planilha do TotalPass ou o relatorio do Gympass
+  const grupo = a => /gympass/i.test(a.plano || '') ? 'Gympass' : 'TotalPass';
+  const gs = {};
+  l.forEach(a => { const g = grupo(a); (gs[g] = gs[g] || { total: 0, usou: 0 }); gs[g].total++; if (lcUsou(a)) gs[g].usou++; });
+  const semFicha = l.filter(a => !a.tem_credito).length;
+  box.innerHTML = `
+    <div style="background:#141414;border:1px solid #262624;padding:1.1rem 1.2rem">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0.5rem">
+        <div style="font-size:1.6rem;font-weight:700">${fmtNum(usaram.length)} <span style="color:var(--gray);font-size:1rem;font-weight:400">de ${fmtNum(l.length)} ja pegaram</span></div>
+        <div style="color:var(--gold);font-size:1.2rem;font-weight:700">${pct}%</div>
+      </div>
+      <div style="margin:0.7rem 0 0.5rem">${lcBarra(usaram.length, l.length, 'var(--gold)')}</div>
+      <div style="display:flex;gap:1.6rem;flex-wrap:wrap;font-size:0.85rem">
+        <span><strong>${fmtMoeda(saiu)}</strong> <span style="color:var(--gray)">ja saiu em produto</span></span>
+        <span><strong>${fmtMoeda(parado)}</strong> <span style="color:var(--gray)">parado com ${fmtNum(livres.length)} ovelha${livres.length === 1 ? '' : 's'}</span></span>
+        ${dias != null ? `<span style="color:${dias <= 7 ? 'var(--gold)' : 'var(--gray)'}">vence em ${dias} dia${dias === 1 ? '' : 's'}${dias <= 7 && parado > 0 ? ' — depois disso o saldo morre' : ''}</span>` : ''}
+      </div>
+      <div style="display:flex;gap:1.6rem;flex-wrap:wrap;margin-top:0.9rem;padding-top:0.9rem;border-top:1px solid #262624">
+        ${Object.entries(gs).map(([g, v]) => `<div style="min-width:150px;flex:1">
+          <div style="font-size:0.78rem;color:var(--gray);margin-bottom:0.3rem">${g} · ${fmtNum(v.usou)} de ${fmtNum(v.total)}</div>
+          ${lcBarra(v.usou, v.total, g === 'Gympass' ? '#7FB3FF' : 'var(--gold)')}
+        </div>`).join('')}
+      </div>
+      ${semFicha ? `<div style="color:var(--gold);font-size:0.8rem;margin-top:0.7rem">${fmtNum(semFicha)} na lista ainda sem ficha de saldo — nao conseguem usar o bonus</div>` : ''}
+    </div>`;
+}
+// so os nomes que casam com o que ele escreveu: nunca a lista toda de uma vez
+function lcFiltrarSheep() {
+  const q = ljChave(document.getElementById('lcScFiltro').value);
+  const box = document.getElementById('lcScAchados');
+  if (!q || q.length < 2) { box.innerHTML = ''; return; }
+  const achados = (lcSheep.alunos || []).filter(a => ljChave(a.nome).includes(q)).slice(0, 12);
+  if (!achados.length) { box.innerHTML = `<div class="empty-state">Ninguem com esse nome na lista de ${nomeDoMes(lcSheep.periodo || '')}</div>`; return; }
+  box.innerHTML = achados.map(a => {
+    const usou = lcUsou(a);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;background:#141414;border-left:3px solid ${usou ? 'var(--gray)' : 'var(--gold)'};padding:0.7rem 0.9rem;margin-bottom:0.4rem;flex-wrap:wrap">
+      <div><strong>${vdEsc(a.nome)}</strong><div style="font-size:0.75rem;color:var(--gray)">${vdEsc(a.plano || '')}</div></div>
+      <div style="text-align:right">${usou
+        ? `<span style="color:var(--gray)">ja pegou</span><div style="font-size:0.75rem;color:var(--gray)">${vdEsc(a.trocou || fmtMoeda(a.gasto || 0))}</div>`
+        : `<span style="color:var(--gold);font-weight:700">tem ${fmtMoeda(a.saldo || 0)}</span><div style="font-size:0.75rem;color:var(--gray)">ainda nao pegou</div>`}</div>
+    </div>`;
+  }).join('');
+}
+function lcVerTodosSheep() {
+  const w = document.getElementById('lcScWrap'), b = document.getElementById('lcScBtTodos');
+  const abrir = w.classList.contains('hidden');
+  w.classList.toggle('hidden', !abrir);
+  b.textContent = abrir ? 'ESCONDER A LISTA' : 'VER A LISTA TODA';
+}
+function lcExportarSheepCSV() {
+  const l = lcSheep.alunos || [];
+  const linhas = ['nome;como_entrou;ja_pegou;trocou;ainda_tem']
+    .concat(l.map(a => [a.nome, a.plano || '', lcUsou(a) ? 'sim' : 'nao', a.trocou || '', String(a.saldo || 0).replace('.', ',')]
+      .map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')));
+  const a2 = document.createElement('a');
+  a2.href = URL.createObjectURL(new Blob(['\uFEFF' + linhas.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  a2.download = `ovelhas_fieis_${lcSheep.periodo || ''}.csv`; a2.click();
+}
 function lcRenderSheep() {
   const l = lcSheep.alunos || [], usos = lcSheep.usos || [];
   const quando = lcSheep.atualizado_em ? new Date(lcSheep.atualizado_em).toLocaleString('pt-BR') : 'nunca';
-  // "ja usou" = bonus gasto no saldo (balcao, geladeira, dobra ou troca marcada na mao),
-  // nao so a colecao antiga loja_sheepcoins_uso
-  const jaUsou = a => (a.gasto || 0) > 0 || !!usos.find(u => String(u.aluno_id) === String(a.id));
+  const jaUsou = lcUsou;
   const usaram = l.filter(jaUsou).length, livres = l.length - usaram;
-  document.getElementById('lcScInfo').textContent = l.length + ' com direito · ' + usaram + ' ja trocaram · ' + livres + ' ainda com os R$ 80 — atualizado ' + quando;
+  document.getElementById('lcScInfo').textContent = 'lista atualizada ' + quando;
   lcAvisarRepetidos(l);
+  lcRenderSheepResumo();
+  lcFiltrarSheep();
   document.getElementById('lcScWrap').innerHTML = l.length
     ? '<table><thead><tr><th>Aluno</th><th>Como entrou</th><th>Trocou este mes</th><th>Ainda tem</th><th></th></tr></thead><tbody>' + l.map(a => {
         const u = usos.find(x => String(x.aluno_id) === String(a.id));
