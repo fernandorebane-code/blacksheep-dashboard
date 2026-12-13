@@ -725,7 +725,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div class="kpi-card"><div class="kpi-label">SheepCoins abatidos</div><div class="kpi-value" id="ljSheep">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem" id="ljSheepNota">--</div></div>
     </div>
     <div class="section-title">POR DIA</div>
-    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Clique num dia pra ver o que foi vendido e o que saiu no SheepCoins naquele dia. O numero de cima e o vendido; o de baixo, em lime, e o que foi abatido no SheepCoins.</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Passe o mouse num dia pra ver o resumo dele; clique pra filtrar os lancamentos abaixo. O numero de cima e o vendido; o de baixo, em lime, e o que foi abatido no SheepCoins.</div>
     <div id="ljCalWrap" style="overflow-x:auto;margin-bottom:0.8rem"></div>
     <div id="ljDiaResumo"></div>
 
@@ -2129,6 +2129,7 @@ let lojaMes = [];      // vendas da lojinha do mes escolhido (aba LOJINHA), ja s
 let lojaPendentes = []; // Pix gerado e ainda nao pago: nao entra em total nenhum
 let lojaJanela = [];   // o mesmo dos 14 meses, pras parcelas de credito da lojinha
 let ljDia = '';        // dia escolhido no calendario da LOJINHA ('' = mes inteiro)
+let ljPorDia = {};     // resumo de cada dia do mes, pro balao que abre ao passar o mouse
 
 // quando cada venda vira dinheiro: credito 1a parcela 30 dias depois e uma a cada
 // 30 dias; debito no dia seguinte; pix e dinheiro (lojinha) no dia. Centavos que
@@ -2816,10 +2817,14 @@ function ljRenderCalendario() {
   vs.forEach(v => {
     const d = String(v.data || '').slice(0, 10);
     if (!d) return;
-    const g = porDia[d] = porDia[d] || { vendas: 0, itens: 0, bruto: 0, desc: 0, pago: 0 };
+    const g = porDia[d] = porDia[d] || { vendas: 0, itens: 0, bruto: 0, desc: 0, pago: 0, formas: {}, sc: [] };
     g.vendas++; g.itens += parseInt(v.qtd, 10) || 1;
     g.bruto += ljBruto(v); g.desc += ljDesc(v); g.pago += Number(v.valor || 0);
+    const f = LJ_PAG[v.forma] || v.forma || '?';
+    g.formas[f] = (g.formas[f] || 0) + 1;
+    if (v.sheepcoins) g.sc.push(v.sheepcoins.nome || 'sem nome');
   });
+  ljPorDia = porDia;
   // o mes comeca no dia da semana certo, com as casas vazias antes dele
   const ultimo = new Date(ano, mes, 0).getDate(), inicio = new Date(ano, mes - 1, 1).getDay();
   const hoje = new Date();
@@ -2830,7 +2835,7 @@ function ljRenderCalendario() {
     const sel = ljDia === d, eHoje = d === hojeStr;
     const fundo = sel ? 'var(--gold-dim)' : g ? 'var(--surface2)' : 'transparent';
     const borda = sel ? '2px solid var(--gold)' : eHoje ? '1px solid var(--gray)' : '1px solid var(--border)';
-    return `<td onclick="ljVerDia('${d}')" style="border:${borda};background:${fundo};height:62px;vertical-align:top;padding:0.3rem 0.4rem;cursor:pointer;min-width:62px">
+    return `<td onclick="ljVerDia('${d}')" onmouseenter="ljTipAbrir(event,'${d}')" onmousemove="ljTipPos(event)" onmouseleave="ljTipOff()" style="border:${borda};background:${fundo};height:62px;vertical-align:top;padding:0.3rem 0.4rem;cursor:pointer;min-width:62px">
       <div style="font-size:0.7rem;color:${g ? 'var(--white)' : 'var(--gray)'}">${dia}</div>
       ${g ? `<div class="mono" style="font-size:0.78rem;font-weight:600">${fmtMoeda(g.bruto)}</div>` : ''}
       ${g && g.desc >= 0.005 ? `<div class="mono" style="font-size:0.68rem;color:var(--gold)">-${fmtMoeda(g.desc)}</div>` : ''}</td>`;
@@ -2865,10 +2870,53 @@ function ljRenderCalendario() {
   </div>`;
 }
 function ljVerDia(d) {
+  ljTipOff();
   ljDia = (d && d === ljDia) ? '' : d;
   ljRenderCalendario();
   renderListaLojinha();
 }
+
+// BALAO DO DIA (Fernando, 13/12: "preciso da legenda quando passo o mouse em cima da data,
+// o que foi vendido e o que foi sheep coins"). So mostra o que ja esta em ljPorDia, montado
+// pelo calendario -- nao vai ao servidor. Clicar continua filtrando os lancamentos.
+function ljTipHTML(d) {
+  const g = ljPorDia[d];
+  const dia = d.split('-').reverse().slice(0, 2).join('/');
+  const sem = LJ_SEM[new Date(d + 'T12:00:00').getDay()].toUpperCase();
+  const cabeca = `<div style="font-weight:700;letter-spacing:0.02em">${sem}, ${dia}</div>`;
+  if (!g) return cabeca + '<div style="color:var(--gray);font-size:0.8rem;margin-top:0.3rem">Nenhuma venda neste dia</div>';
+  const formas = Object.entries(g.formas).sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([f, n]) => `${vdEsc(f)} ${n}`).join(' · ');
+  const nomes = g.sc.slice(0, 3).map(vdEsc).join(', ') + (g.sc.length > 3 ? ` e mais ${g.sc.length - 3}` : '');
+  return cabeca + `
+    <div style="margin-top:0.35rem;font-size:0.85rem"><strong class="mono">${fmtMoeda(g.bruto)}</strong> vendido · ${fmtNum(g.vendas)} ${g.vendas > 1 ? 'vendas' : 'venda'}, ${fmtNum(g.itens)} ${g.itens > 1 ? 'itens' : 'item'}</div>
+    <div style="color:var(--gray);font-size:0.78rem;margin-top:0.15rem">${fmtMoeda(g.pago)} em dinheiro${formas ? ' · ' + formas : ''}</div>
+    ${g.desc >= 0.005
+      ? `<div style="color:var(--gold);font-size:0.78rem;margin-top:0.3rem">-${fmtMoeda(g.desc)} no SheepCoins · ${fmtNum(g.sc.length)} ${g.sc.length > 1 ? 'ovelhas' : 'ovelha'}${nomes ? ': ' + nomes : ''}</div>`
+      : '<div style="color:var(--gray);font-size:0.78rem;margin-top:0.3rem">Sem troca de SheepCoins</div>'}`;
+}
+function ljTipAbrir(ev, d) {
+  const el = document.getElementById('ljTip');
+  el.innerHTML = ljTipHTML(d);
+  el.style.display = 'block';
+  ljTipPos(ev);
+}
+function ljTipPos(ev) {
+  const el = document.getElementById('ljTip');
+  if (el.style.display !== 'block') return;
+  const c = el.getBoundingClientRect();
+  // vira pro outro lado do cursor quando nao cabe, pra nunca sair da tela
+  let x = ev.clientX + 16, y = ev.clientY + 18;
+  if (x + c.width > window.innerWidth - 10) x = Math.max(10, ev.clientX - c.width - 16);
+  if (y + c.height > window.innerHeight - 10) y = Math.max(10, ev.clientY - c.height - 18);
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+function ljTipOff() {
+  const el = document.getElementById('ljTip');
+  if (el) el.style.display = 'none';
+}
+// rolar a pagina com o balao aberto deixaria ele solto sobre outra coisa
+window.addEventListener('scroll', ljTipOff, true);
 
 // o dashboard abre no ultimo mes com receita de Gympass/Totalpass, que costuma ser o mes
 // passado: sem isto o balconista do mes corrente parece nao ter vendido nada
@@ -3939,5 +3987,6 @@ async function lcAtivarUsuario(email, ativo) {
 }
 
 </script>
+<div id="ljTip" style="display:none;position:fixed;z-index:9999;pointer-events:none;max-width:320px;background:var(--surface2);border:1px solid var(--gold);border-radius:6px;padding:0.6rem 0.75rem;box-shadow:0 8px 24px rgba(0,0,0,0.5);font-size:0.9rem;line-height:1.35"></div>
 </body>
 </html>
