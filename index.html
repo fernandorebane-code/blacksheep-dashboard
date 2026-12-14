@@ -2334,7 +2334,8 @@ function renderForaDoApp() {
     document.getElementById('vdForaResumo').innerHTML =
       `<span style="color:var(--gold)">O extrato do Inter ainda nao esta liberado.</span>
        <span style="color:var(--gray)">Sem ele, Pix pago direto na chave nao aparece em lugar nenhum — a API do banco so mostra o que nasceu de cobranca nossa.
-       No Internet Banking da empresa: Integracoes &rarr; a integracao do app &rarr; marcar <strong>Extrato (somente leitura)</strong>.</span>${btn}`;
+       No Internet Banking da empresa: Integracoes &rarr; a integracao do app &rarr; marcar <strong>Extrato (somente leitura)</strong>.
+       No dia que liberar, o sistema passa a ler sozinho <strong>de 15 em 15 minutos</strong> — nao precisa apertar nada.</span>${btn}`;
     document.getElementById('vdForaWrap').innerHTML = '';
     return;
   }
