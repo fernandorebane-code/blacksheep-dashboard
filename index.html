@@ -3804,7 +3804,7 @@ function lcRenderCoaches(depMes) {
           <td class="mono" style="color:${c.devendo > 0 ? 'var(--gold)' : 'var(--gray)'}">${fmtMoeda(c.devendo)}</td>
           <td style="white-space:nowrap">
             <button class="btn-update" onclick="lcExtratoCoach('${vdEsc(c.email)}')">EXTRATO DO MES</button>
-            ${c.devendo > 0 ? ` <button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
+            ${c.devendo > 0 && vendasEu && vendasEu.owner ? ` <button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
             <button class="btn-update" onclick="lcPodeCoach('${vdEsc(c.email)}', ${!c.pode}, '${vdEsc(c.nome || c.email)}')">${c.pode ? 'NAO POE NA CONTA' : 'LIBERAR'}</button>
           </td>
         </tr>`).join('') + '</tbody></table>'
@@ -3881,7 +3881,7 @@ function lcRenderExtrato(r) {
           <div style="color:var(--gray);font-size:0.78rem">${vdEsc(c.email)}</div></div>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
           <button class="btn-update" onclick="lcCopiarExtrato()">COPIAR PRA MANDAR</button>
-          ${c.devendo > 0 ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button>` : ''}
+          ${c.devendo > 0 && vendasEu && vendasEu.owner ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button>` : ''}
           <button class="vd-link" onclick="lcExtratoCoach('${vdEsc(c.email)}')">fechar</button>
         </div>
       </div>
