@@ -787,6 +787,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <button class="btn-update" onclick="lcSalvarCoach()">INCLUIR NA MAO</button>
     </div>
     <div id="lcCoachWrap"><div class="empty-state">---</div></div>
+    <div id="lcExtratoWrap"></div>
 
     <div class="section-title">CARTEIRAS DOS ALUNOS (DINHEIRO DELES)</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O aluno deposita por Pix na geladeira e vai descontando. <strong>Esse saldo e dinheiro dele</strong>: nao vence e nao zera na virada do mes. O deposito entra no caixa no dia que cai; quando ele consome, nao entra dinheiro novo.</div>
@@ -3802,7 +3803,8 @@ function lcRenderCoaches(depMes) {
           <td class="mono">${fmtMoeda(c.pago)}</td>
           <td class="mono" style="color:${c.devendo > 0 ? 'var(--gold)' : 'var(--gray)'}">${fmtMoeda(c.devendo)}</td>
           <td style="white-space:nowrap">
-            ${c.devendo > 0 ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
+            <button class="btn-update" onclick="lcExtratoCoach('${vdEsc(c.email)}')">EXTRATO DO MES</button>
+            ${c.devendo > 0 ? ` <button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
             <button class="btn-update" onclick="lcPodeCoach('${vdEsc(c.email)}', ${!c.pode}, '${vdEsc(c.nome || c.email)}')">${c.pode ? 'NAO POE NA CONTA' : 'LIBERAR'}</button>
           </td>
         </tr>`).join('') + '</tbody></table>'
@@ -3835,6 +3837,80 @@ async function lcPodeCoach(email, pode, nome) {
   if (!pode && !confirm(`${nome} deixa de poder pôr na conta?`)) return;
   try { await lojaApi({ action: 'coachSalvar', email, nome, ativo: pode }); await lcCarregarBolsos(); }
   catch (e) { alert(e.message); }
+}
+// EXTRATO DO MES (Fernando, 17/12: "no final do mes ter todo o extrato de consumo deles").
+// Dia a dia, item a item, com o total do mes -- e o que ele mostra pro coach na hora de acertar.
+let lcExtratoDe = '';
+async function lcExtratoCoach(email) {
+  const box = document.getElementById('lcExtratoWrap');
+  if (lcExtratoDe === email) { lcExtratoDe = ''; box.innerHTML = ''; return; }  // clicar de novo fecha
+  lcExtratoDe = email;
+  box.innerHTML = '<div class="empty-state">Montando o extrato...</div>';
+  try {
+    const periodo = document.getElementById('mesSelector').value;
+    const r = await lojaApi({ action: 'contaExtrato', email, periodo });
+    if (lcExtratoDe !== email) return;   // ele clicou em outro coach enquanto isto vinha
+    lcRenderExtrato(r);
+  } catch (e) {
+    box.innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
+  }
+}
+function lcRenderExtrato(r) {
+  const c = r.coach, mes = nomeDoMes(r.periodo) + ' ' + r.periodo.split('-')[0];
+  const linhas = r.dias.map(d => {
+    const compras = d.compras.map(v => {
+      const itens = v.itens.map(i => `${i.qtd > 1 ? i.qtd + '\u00d7 ' : ''}${vdEsc(i.nome)}`).join(', ');
+      const onde = [v.unidade, v.hora].filter(Boolean).join(' · ');
+      return `<div style="display:flex;justify-content:space-between;gap:1rem">
+        <span>${itens}${onde ? ` <span style="color:var(--gray);font-size:0.78rem">${vdEsc(onde)}</span>` : ''}</span>
+        <span class="mono" style="white-space:nowrap">${fmtMoeda(v.na_conta)}</span></div>`;
+    }).join('');
+    return `<div style="border-top:1px solid var(--border);padding:0.5rem 0">
+      <div style="display:flex;justify-content:space-between;gap:1rem;font-weight:600">
+        <span>${d.dia.split('-').reverse().slice(0, 2).join('/')}</span>
+        <span class="mono">${fmtMoeda(d.total)}</span></div>
+      <div style="margin-top:0.25rem;font-size:0.88rem">${compras}</div></div>`;
+  }).join('');
+  const pagos = r.pagamentos.map(m => `<div style="display:flex;justify-content:space-between;gap:1rem;color:var(--gold);font-size:0.85rem;padding:0.2rem 0">
+      <span>${m.dia.split('-').reverse().slice(0, 2).join('/')} · ${m.tipo === 'pagamento' ? 'pagou' : vdEsc(m.tipo)}${m.obs ? ' · ' + vdEsc(m.obs) : ''}</span>
+      <span class="mono">-${fmtMoeda(m.valor)}</span></div>`).join('');
+  document.getElementById('lcExtratoWrap').innerHTML = `
+    <div style="border-left:3px solid var(--gold);background:var(--surface);padding:1rem 1.1rem;margin-top:0.8rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+        <div><strong>${vdEsc(c.nome || c.email)}</strong> · ${vdEsc(mes)}
+          <div style="color:var(--gray);font-size:0.78rem">${vdEsc(c.email)}</div></div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+          <button class="btn-update" onclick="lcCopiarExtrato()">COPIAR PRA MANDAR</button>
+          ${c.devendo > 0 ? `<button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button>` : ''}
+          <button class="vd-link" onclick="lcExtratoCoach('${vdEsc(c.email)}')">fechar</button>
+        </div>
+      </div>
+      ${r.dias.length ? linhas : '<div style="color:var(--gray);margin-top:0.6rem">Nao pegou nada neste mes</div>'}
+      ${pagos ? `<div style="border-top:1px solid var(--border);margin-top:0.4rem;padding-top:0.4rem">${pagos}</div>` : ''}
+      <div style="border-top:2px solid var(--gold);margin-top:0.5rem;padding-top:0.5rem;display:flex;justify-content:space-between;gap:1rem;font-weight:700">
+        <span>Pegou em ${vdEsc(mes)}</span><span class="mono">${fmtMoeda(r.total_mes)}</span></div>
+      <div style="color:var(--gray);font-size:0.82rem;margin-top:0.3rem">Conta inteira, somando os meses: consumiu ${fmtMoeda(c.consumido)}, ja pagou ${fmtMoeda(c.pago)} · <strong style="color:var(--gold)">deve ${fmtMoeda(c.devendo)}</strong></div>
+    </div>`;
+  lcExtratoTexto = lcExtratoEmTexto(r);
+}
+// o mesmo extrato em texto puro, pra colar no WhatsApp do coach
+let lcExtratoTexto = '';
+function lcExtratoEmTexto(r) {
+  const c = r.coach;
+  const l = [`${(c.nome || c.email).toUpperCase()} - lojinha, ${nomeDoMes(r.periodo)} ${r.periodo.split('-')[0]}`, ''];
+  r.dias.forEach(d => {
+    l.push(`${d.dia.split('-').reverse().slice(0, 2).join('/')} - ${fmtMoeda(d.total)}`);
+    d.compras.forEach(v => l.push('   ' + v.itens.map(i => `${i.qtd > 1 ? i.qtd + 'x ' : ''}${i.nome}`).join(', ')));
+  });
+  r.pagamentos.forEach(m => l.push(`${m.dia.split('-').reverse().slice(0, 2).join('/')} - ${m.tipo === 'pagamento' ? 'pagou' : m.tipo} ${fmtMoeda(m.valor)}`));
+  l.push('', `Total do mes: ${fmtMoeda(r.total_mes)}`);
+  if (c.devendo !== r.total_mes) l.push(`Em aberto na conta: ${fmtMoeda(c.devendo)}`);
+  return l.join('\n');
+}
+function lcCopiarExtrato() {
+  navigator.clipboard.writeText(lcExtratoTexto)
+    .then(() => alert('Extrato copiado. E so colar no WhatsApp dele.'))
+    .catch(() => alert('Nao consegui copiar nesta tela.'));
 }
 async function lcCobrarCoach(email, devendo) {
   if (!confirm(`Marcar ${fmtMoeda(devendo)} como pago? A conta zera e o historico fica.`)) return;
