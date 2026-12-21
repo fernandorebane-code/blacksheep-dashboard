@@ -650,6 +650,16 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <div class="kpi-card"><div class="kpi-label">Credito / Debito / Pix</div><div class="kpi-value" id="vdFormas" style="font-size:1rem">--</div></div>
       <div class="kpi-card"><div class="kpi-label">Para revisar</div><div class="kpi-value" id="vdRevisar">--</div></div>
     </div>
+    <div id="vdPresasWrap" style="display:none">
+      <div class="section-title" style="color:#E05252">O ALUNO PAGOU E ESTA SEM PLANO NO MILLBODY</div>
+      <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">
+        A venda foi lancada no app e o comprovante esta ai, mas o plano nao entrou no Millbody. Quase sempre
+        e porque a busca da API so enxerga quem ja tem plano ativo: aluno novo, ou renovacao feita depois do
+        plano vencer, some da busca. Abra o aluno no painel do Millbody, lance o plano na mao e clique JA LANCEI.
+        Drop-in avulso nao aparece aqui, que esse nao tem plano no Millbody mesmo.
+      </div>
+      <div id="vdPresas"></div>
+    </div>
     <div id="vdMbAvisosWrap" style="display:none">
       <div class="section-title">AVISOS DO MILLBODY</div>
       <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O que mexeu no Millbody sem passar pelo app de vendas. Renovacao de recorrente, Gympass e TotalPass nao entram aqui.</div>
@@ -2160,6 +2170,66 @@ function vdMesMenos(periodo, n) {
 }
 let vendasEu = null;
 
+// ── Aluno pagou e esta sem plano no Millbody (venda que nao subiu, de qualquer mes) ──
+// A busca de alunos da API do Millbody so devolve quem tem plano ativo, entao aluno novo
+// e renovacao atrasada somem dela e a venda fica parada. Aqui a recepcao ve e resolve.
+let vdPresas = [];
+async function carregarPresas() {
+  try { vdPresas = (await vendasApi({ action: 'millbodyPresas' })).presas || []; }
+  catch (e) { vdPresas = []; }
+  renderPresas();
+}
+function renderPresas() {
+  const wrap = document.getElementById('vdPresasWrap');
+  if (!wrap) return;
+  if (!vdPresas.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  document.getElementById('vdPresas').innerHTML = vdPresas.map(p => {
+    const dias = p.dias === null || p.dias === undefined ? '' : (p.dias === 0 ? 'de hoje' : p.dias === 1 ? 'parada ha 1 dia' : `parada ha ${p.dias} dias`);
+    const det = [
+      p.plano, p.unidade, p.valor ? fmtMoeda(p.valor) : '',
+      p.data ? p.data.split('-').reverse().join('/') : '',
+      p.funcionario_nome ? 'lancou: ' + p.funcionario_nome : '',
+    ].filter(Boolean).map(vdEsc).join(' · ');
+    const busca = encodeURIComponent(String(p.aluno || '').trim().split(' ').slice(-1)[0] || p.aluno || '');
+    const link = `https://box.millbody.com/blacksheep/admin/alunos?search%5Bname%5D=${busca}`;
+    return `<div style="border-left:3px solid #E05252;background:rgba(224,82,82,0.07);padding:0.7rem 0.9rem;margin-bottom:0.5rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:260px">
+        <div style="color:#E05252;font-size:0.72rem;letter-spacing:0.08em">SEM PLANO NO MILLBODY${dias ? ' · ' + dias.toUpperCase() : ''}</div>
+        <div style="font-weight:600">${vdEsc(p.aluno || '(sem nome)')}</div>
+        <div style="color:var(--gray);font-size:0.78rem">${det}</div>
+        <div style="color:var(--gray);font-size:0.72rem">${vdEsc(p.motivo)}${p.tentativas ? ' · ' + p.tentativas + ' tentativas' : ''}</div>
+      </div>
+      <a class="btn-update" href="${link}" target="_blank" style="text-decoration:none">ABRIR NO MILLBODY</a>
+      <button class="btn-update" onclick="presaTentar('${vdEsc(p.id)}')">TENTAR DE NOVO</button>
+      <button class="btn-update" onclick="presaResolvida('${vdEsc(p.id)}')">JA LANCEI</button>
+    </div>`;
+  }).join('');
+}
+async function presaTentar(id) {
+  const p = vdPresas.find(x => x.id === id);
+  if (!p) return;
+  const em = prompt(`Email do aluno no Millbody (o robo nao achou "${p.aluno}"):`, p.aluno_email || '');
+  if (em === null) return;
+  showLoading();
+  try {
+    const r = await vendasApi({ action: 'millbodyTentar', id, aluno_email: em.trim() });
+    alert(r.millbody.status === 'subiu' ? 'Plano adicionado no Millbody.'
+      : r.millbody.status === 'ja_tinha' ? 'O aluno ja tinha esse plano no Millbody.'
+      : 'Ainda nao entrou: ' + (r.millbody.motivo || ''));
+    await carregarPresas();
+  } catch (e) { alert(e.message); }
+  hideLoading();
+}
+async function presaResolvida(id) {
+  const p = vdPresas.find(x => x.id === id);
+  if (!p) return;
+  if (!confirm(`Confirma que o plano de ${p.aluno} ja esta lancado no painel do Millbody?`)) return;
+  try { await vendasApi({ action: 'millbodyResolvida', id }); } catch (e) { alert(e.message); return; }
+  vdPresas = vdPresas.filter(x => x.id !== id);
+  renderPresas();
+}
+
 // ── Avisos do Millbody: plano lancado na mao, apagado ou cancelado (millbody_eventos) ──
 let vdMbEventos = [];
 const VD_MB_EV = {
@@ -2284,6 +2354,7 @@ async function carregarVendas(silencioso) {
     vendasJanela = jan.vendas || [];
     vdJanelaPeriodo = periodo;
     renderVendas();
+    carregarPresas();
     carregarPixInter(periodo);
     if (vendasEu.owner) { document.getElementById('vdFuncionarios').style.display = ''; carregarFuncionarios(); carregarMbAvisos(); }
   } catch (e) {
