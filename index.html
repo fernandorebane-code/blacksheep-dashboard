@@ -461,6 +461,11 @@ tr.total-row td { color: var(--gold); }
 /* manager do personal: some tudo que não é a aba PERSONAL */
 body.so-personal .tab:not([data-tab="personal"]), body.so-personal .tab-content:not(#personal),
 body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.so-personal .header-right a.btn-update { display: none !important; }
+/* acesso recortado em abas (dashboard_users.abas): as abas de fora somem no JS; aqui some o resto
+   do cabeçalho e, dentro da aba, tudo que só o dono pode mexer (cadastro de produto, SheepCoins,
+   logins das unidades). Quem tem a lojinha recortada acompanha e cobra, não cadastra. */
+body.restrito .status-dots, body.restrito .header-right .btn-update, body.restrito .header-right a.btn-update,
+body.restrito .so-dono { display: none !important; }
 </style>
 <div id="loading"><span>CARREGANDO...</span></div>
 
@@ -721,7 +726,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
   <div id="lojinha" class="tab-content">
     <div class="period-label" id="ljLabel">---</div>
     <div id="ljOutroMes" class="hidden" style="border-left:3px solid var(--gold);background:#141414;padding:1rem;margin-bottom:1rem"></div>
-    <div id="lcSemLogin" class="hidden" style="border-left:3px solid var(--gold);background:#141414;padding:1rem;margin-bottom:1rem">
+    <div id="lcSemLogin" class="hidden so-dono" style="border-left:3px solid var(--gold);background:#141414;padding:1rem;margin-bottom:1rem">
       <div style="font-weight:600;margin-bottom:0.4rem">Nenhuma unidade tem login no app da lojinha</div>
       <div style="color:var(--gray);font-size:0.85rem;margin-bottom:0.8rem">Sem login ninguem entra em bjj-loja-blacksheep.web.app. Crie um por unidade: nome, email, unidade e uma senha inicial.</div>
       <button class="btn-update" onclick="lcIrLogins()">CRIAR OS LOGINS</button>
@@ -761,6 +766,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div id="ljListaWrap" class="table-wrap"><div class="empty-state">---</div></div>
     <div style="color:var(--gray);font-size:0.82rem;margin-top:1rem">Lancado em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>, o app do balcao (um login por unidade). Produto da loja nao sobe plano no Millbody.</div>
 
+    <div class="so-dono">
     <div class="section-title">CATALOGO DE PRODUTOS</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O preco daqui e o que aparece no app e <strong>nao pode ser mudado no balcao</strong>. Roupa e item avulso o vendedor escreve na hora, com o preco.</div>
     <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
@@ -787,10 +793,11 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     </div>
     <div id="lcScAchados"></div>
     <div id="lcScWrap" class="hidden"><div class="empty-state">---</div></div>
+    </div><!-- fim so-dono: catalogo + sheepcoins -->
 
     <div class="section-title">CONTA DOS COACHS (VOCE COBRA DEPOIS)</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Quem ja tem login no app de vendas ou no de personal <strong>ja entra aqui sozinho</strong> — nao precisa cadastrar de novo. Ele entra na geladeira com o mesmo email e o que pegar vai pra conta, sem teto. Nada desconta na folha: quando voce cobrar, marque como pago e a conta zera (o historico fica). Use NAO POE NA CONTA pra tirar alguem.</div>
-    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
+    <div class="so-dono" style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
       <input id="lcCoNome" class="vd-sel" placeholder="Nome (so se nao estiver na lista)">
       <input id="lcCoEmail" class="vd-sel" placeholder="Email que ele usa no app" type="email">
       <select id="lcCoUnidade" class="vd-sel"></select>
@@ -803,6 +810,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O aluno deposita por Pix na geladeira e vai descontando. <strong>Esse saldo e dinheiro dele</strong>: nao vence e nao zera na virada do mes. O deposito entra no caixa no dia que cai; quando ele consome, nao entra dinheiro novo.</div>
     <div id="lcCarteirasWrap"><div class="empty-state">---</div></div>
 
+    <div class="so-dono">
     <div class="section-title">LOGINS DAS UNIDADES (CRIAR AQUI)</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Um login por unidade em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>. A unidade vem do login: quem entra nao escolhe. Pra trocar a senha de um login que ja existe, escreva a nova senha e salve de novo.</div>
     <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
@@ -813,6 +821,7 @@ body.so-personal .status-dots, body.so-personal .header-right .btn-update, body.
       <button class="btn-update" onclick="lcSalvarUsuario()">SALVAR LOGIN</button>
     </div>
     <div id="lcUsuariosWrap"><div class="empty-state">---</div></div>
+    </div><!-- fim so-dono: logins das unidades -->
 
   </div>
 
@@ -946,6 +955,7 @@ const db = firebase.firestore();
 // --- AUTH ---
 let currentUser = null;
 let dashPerfil = null; // 'personal' = manager do personal: só a aba PERSONAL
+let dashAbas = null;   // lista das abas liberadas (dashboard_users.abas); null = sem corte
 
 auth.onAuthStateChanged(async (user) => {
   if (user) {
@@ -968,6 +978,8 @@ async function checkAuthorized(email) {
   try {
     const doc = await db.collection('dashboard_users').doc(email.toLowerCase()).get();
     dashPerfil = doc.exists ? doc.data().perfil || null : null;
+    const ab = doc.exists ? doc.data().abas : null;
+    dashAbas = Array.isArray(ab) && ab.length ? ab.map(String) : null;
     return doc.exists && doc.data().ativo !== false;
   } catch (e) {
     console.error('Erro ao verificar autorizacao:', e);
@@ -986,6 +998,19 @@ function showApp(user) {
   document.getElementById('appWrapper').classList.add('visible');
   document.getElementById('userEmail').textContent = user.email;
   document.body.classList.remove('so-personal');
+  document.body.classList.remove('restrito');
+  // acesso recortado em abas: mostra só as abas da lista e abre na primeira delas.
+  // As funcoes tambem recusam o resto, entao isto e so pra tela nao pedir o que vai dar 403.
+  if (dashAbas) {
+    document.body.classList.add('restrito');
+    document.querySelectorAll('.tab').forEach(t => { if (!dashAbas.includes(t.dataset.tab)) t.style.display = 'none'; });
+    const primeira = dashAbas[0];
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === primeira));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === primeira));
+    initSelector();
+    abrirAbaRestrita(primeira);
+    return;
+  }
   // manager do personal: só a aba PERSONAL (as outras funções também recusam esse perfil)
   if (dashPerfil === 'personal') {
     document.body.classList.add('so-personal');
@@ -999,6 +1024,14 @@ function showApp(user) {
   initSelector();
   abrirNoMesMaisRecenteComDados();
   avisarPedidosVendas();
+}
+
+// carrega uma aba de quem tem o acesso recortado. So as abas da lista entram aqui: o resto
+// do dashboard (financeiro, alunos, pagamentos) a function recusa de qualquer jeito.
+function abrirAbaRestrita(aba) {
+  if (aba === 'lojinha') return carregarLojinha();
+  if (aba === 'personal') return carregarPersonal();
+  if (aba === 'vendas') return carregarVendas();
 }
 
 // mostra no nome da aba quantos funcionarios estao pedindo acesso ao app de vendas
@@ -1179,7 +1212,11 @@ function initSelector() {
   }
   sel.value = mesAtualStr();
   sel.addEventListener('change', () => {
-    if (dashPerfil === 'personal') return carregarPersonal();
+    if (dashPerfil === 'personal' && !dashAbas) return carregarPersonal();
+    if (dashAbas) {   // acesso recortado: so recarrega a aba aberta, sem pedir o mes inteiro
+      const atual = document.querySelector('.tab-content.active');
+      return atual && abrirAbaRestrita(atual.id);
+    }
     carregarPeriodo(sel.value);
     if (document.getElementById('vendas').classList.contains('active')) carregarVendas();
     if (document.getElementById('lojinha').classList.contains('active')) carregarLojinha();
@@ -1309,8 +1346,10 @@ async function garantirJanelaVendas() {
   if (vdJanelaPeriodo === ancora) return true;
   if (!vdJanelaPromessa) {
     const de = vdMesMenos(ancora, 13);
+    // quem so ve a lojinha nao tem acesso as vendas de plano: pede so a janela da lojinha
+    const soLoja = !!(dashAbas && !dashAbas.includes('vendas'));
     vdJanelaPromessa = Promise.all([
-      vendasApi({ action: 'listarIntervalo', de, ate: ancora }),
+      soLoja ? Promise.resolve({ vendas: [] }) : vendasApi({ action: 'listarIntervalo', de, ate: ancora }),
       // a lojinha e nova: se a function ainda nao tem essa action, o resto segue sem ela
       vendasApi({ action: 'lojaIntervalo', de, ate: ancora }).catch(() => ({ vendas: [] })),
     ]).then(([jan, loj]) => { vendasJanela = jan.vendas || []; lojaJanela = loj.vendas || []; vdJanelaPeriodo = ancora; })
@@ -3876,7 +3915,7 @@ function lcRenderCoaches(depMes) {
           <td style="white-space:nowrap">
             <button class="btn-update" onclick="lcExtratoCoach('${vdEsc(c.email)}')">EXTRATO DO MES</button>
             ${c.devendo > 0 && vendasEu && vendasEu.owner ? ` <button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
-            <button class="btn-update" onclick="lcPodeCoach('${vdEsc(c.email)}', ${!c.pode}, '${vdEsc(c.nome || c.email)}')">${c.pode ? 'NAO POE NA CONTA' : 'LIBERAR'}</button>
+            ${vendasEu && vendasEu.owner ? `<button class="btn-update" onclick="lcPodeCoach('${vdEsc(c.email)}', ${!c.pode}, '${vdEsc(c.nome || c.email)}')">${c.pode ? 'NAO POE NA CONTA' : 'LIBERAR'}</button>` : ''}
           </td>
         </tr>`).join('') + '</tbody></table>'
     : '<div class="empty-state">Ninguem com login no app de vendas ou de personal.</div>';
