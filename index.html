@@ -802,6 +802,25 @@ body.restrito .so-dono { display: none !important; }
     <div id="lcScWrap" class="hidden"><div class="empty-state">---</div></div>
     </div><!-- fim so-dono: catalogo + sheepcoins -->
 
+    <!-- PEGAR FIADO: o aluno pede na lojinha e so pega depois que o Fernando aprova.
+         Fica colado na conta dos coachs porque, aprovado, a divida dele cai na MESMA tabela
+         de baixo (a action 'coaches' injeta os aprovados com fonte 'fiado'). -->
+    <div class="so-dono">
+    <div id="fiAviso" class="hidden" style="border-left:3px solid #D9534F;background:#141414;padding:1rem;margin-bottom:1rem">
+      <div style="font-weight:600;margin-bottom:0.4rem" id="fiAvisoTxt">---</div>
+      <div style="color:var(--gray);font-size:0.85rem;margin-bottom:0.8rem">O aluno so consegue pegar fiado depois que voce aprovar. Ele recebe a resposta na tela da lojinha, aprovada ou nao.</div>
+      <button class="btn-update" onclick="document.getElementById('fiWrap').scrollIntoView({behavior:'smooth',block:'center'})">VER OS PEDIDOS</button>
+    </div>
+
+    <div class="section-title">PEGAR FIADO: PEDIDOS</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O aluno pede na lojinha, na hora de criar a conta ou depois. Enquanto voce nao aprovar, ele <strong>nao</strong> consegue pegar fiado. Aprovado, o que ele pegar vai pra conta dele e aparece na tabela logo abaixo, junto com os coachs. Quem voce nao aprovar recebe uma mensagem educada e pode pedir de novo mais pra frente.</div>
+    <div id="fiWrap"><div class="empty-state">---</div></div>
+    <div style="margin-top:0.8rem;display:flex;align-items:center;gap:0.8rem;flex-wrap:wrap">
+      <button class="btn-update" onclick="fiTestarEmail()">TESTAR O E-MAIL DE AVISO</button>
+      <span id="fiTeste" style="color:var(--gray);font-size:0.82rem">Alem da tarja aqui em cima, cada pedido tambem chega por e-mail pra voce. Clique pra conferir se esta chegando.</span>
+    </div>
+    </div><!-- fim so-dono: fiado -->
+
     <div class="section-title">CONTA DOS COACHS (VOCE COBRA DEPOIS)</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Quem ja tem login no app de vendas ou no de personal <strong>ja entra aqui sozinho</strong> — nao precisa cadastrar de novo. Ele entra na geladeira com o mesmo email e o que pegar vai pra conta, sem teto. Nada desconta na folha: quando voce cobrar, marque como pago e a conta zera (o historico fica). Use NAO POE NA CONTA pra tirar alguem.</div>
     <div class="so-dono" style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
@@ -3985,6 +4004,58 @@ async function lcCarregarEstoque(periodo) {
 
 // ── conta dos coachs e carteiras dos alunos ──
 let lcCoaches = [], lcCarteiras = [];
+let lcFiado = [];
+// PEGAR FIADO: a fila de aprovacao. Sem o sim do Fernando o aluno nao fia nada.
+function fiRender() {
+  const l = lcFiado || [];
+  const pend = l.filter(x => x.status === 'pendente');
+  const av = document.getElementById('fiAviso');
+  if (!av) return;
+  if (pend.length) {
+    av.classList.remove('hidden');
+    document.getElementById('fiAvisoTxt').textContent = pend.length === 1
+      ? '1 aluno esperando sua aprovacao pra pegar fiado'
+      : pend.length + ' alunos esperando sua aprovacao pra pegar fiado';
+  } else av.classList.add('hidden');
+
+  document.getElementById('fiWrap').innerHTML = l.length
+    ? '<table><thead><tr><th>Aluno</th><th>Pediu em</th><th>Situacao</th><th>Devendo</th><th></th></tr></thead><tbody>'
+      + l.map(x => {
+        const q = x.pedido_em ? new Date(x.pedido_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '--';
+        const sit = x.status === 'pendente' ? '<span style="color:#D9534F">esperando voce</span>'
+          : x.status === 'aprovado' ? '<span style="color:var(--gold)">liberado</span>'
+          : '<span style="color:var(--gray)">nao liberado</span>';
+        const bt = x.status === 'pendente'
+          ? `<button class="btn-update" onclick="fiDecidir('${x.email}', true)">APROVAR</button>
+             <a onclick="fiDecidir('${x.email}', false)" style="color:var(--gray);cursor:pointer;font-size:0.78rem;margin-left:0.6rem">nao aprovar</a>`
+          : (x.status === 'aprovado'
+            ? `<a onclick="fiDecidir('${x.email}', false)" style="color:var(--gray);cursor:pointer;font-size:0.78rem">tirar o fiado</a>`
+            : `<button class="btn-update" onclick="fiDecidir('${x.email}', true)">LIBERAR AGORA</button>`);
+        return `<tr><td>${vdEsc(x.nome || '--')}<br><span style="color:var(--gray);font-size:0.72rem">${vdEsc(x.email || '')}</span></td>
+          <td>${q}</td><td>${sit}</td><td>${x.devendo ? fmtMoeda(x.devendo) : '--'}</td><td>${bt}</td></tr>`;
+      }).join('') + '</tbody></table>'
+    : '<div class="empty-state">Ninguem pediu fiado ainda.</div>';
+}
+async function fiDecidir(email, aprovar) {
+  const nome = (lcFiado.find(x => x.email === email) || {}).nome || email;
+  const msg = aprovar
+    ? 'Liberar o fiado pra ' + nome + '? Ele recebe o aviso na tela da lojinha.'
+    : 'Nao liberar pra ' + nome + '? Ele recebe uma mensagem educada e pode pedir de novo.';
+  if (!confirm(msg)) return;
+  try { await lojaApi({ action: 'fiadoDecidir', email, aprovar }); await lcCarregarBolsos(); }
+  catch (e) { alert(e.message); }
+}
+async function fiTestarEmail() {
+  const el = document.getElementById('fiTeste');
+  el.textContent = 'Mandando...';
+  try {
+    const r = await lojaApi({ action: 'avisoTestar' });
+    el.textContent = r.email === 'ok' ? 'Mandei pra ' + r.para + '. Confira sua caixa (e o spam).'
+      : r.email === 'sem chave' ? 'Sem chave de e-mail configurada: so a tarja aqui em cima funciona.'
+      : 'Nao deu: ' + (r.detalhe || r.email);
+  } catch (e) { el.textContent = 'Nao deu: ' + e.message; }
+}
+
 async function lcCarregarBolsos() {
   const sel = document.getElementById('lcCoUnidade');
   if (sel && !sel.options.length) UNIDADES.forEach(u => sel.add(new Option(u.toUpperCase(), u)));
@@ -3992,6 +4063,9 @@ async function lcCarregarBolsos() {
     const [c, w] = await Promise.all([lojaApi({ action: 'coaches' }), lojaApi({ action: 'carteiras' })]);
     lcCoaches = c.coaches || []; lcCarteiras = w.carteiras || [];
     lcRenderCoaches(w.depositos_mes || 0);
+    // a fila do fiado vem junto: quem for aprovado cai na mesma tabela dos coachs
+    try { lcFiado = (await lojaApi({ action: 'fiadoPedidos' })).pedidos || []; } catch (e) { lcFiado = []; }
+    fiRender();
   } catch (e) {
     document.getElementById('lcCoachWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
   }
