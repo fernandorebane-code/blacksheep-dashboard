@@ -2291,7 +2291,13 @@ function renderMbAvisos() {
   if (!wrap) return;
   if (!vdMbEventos.length) { wrap.style.display = 'none'; return; }
   wrap.style.display = '';
-  document.getElementById('vdMbAvisos').innerHTML = vdMbEventos.map(e => {
+  // um JA VI TUDO no topo: fechar 30 avisos de um em um nao era trabalho de ninguem (22/12)
+  const tudo = vdMbEventos.reduce((a2, e) => a2.concat(e.ids || [e.id]), []);
+  document.getElementById('vdMbAvisos').innerHTML = (vdMbEventos.length > 1
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.6rem">
+        <span style="color:var(--gray);font-size:0.85rem">${fmtNum(vdMbEventos.length)} ${vdMbEventos.length === 1 ? 'mexida' : 'mexidas'} no Millbody fora do app</span>
+        <button class="btn-update" onclick="mbAvisoVisto(${JSON.stringify(tudo).replace(/"/g, '&quot;')})">JA VI TUDO</button></div>`
+    : '') + vdMbEventos.map(e => {
     const [txt, cor, dica] = VD_MB_EV[e.tipo] || [e.tipo, 'var(--gray)', ''];
     const quando = e.em ? new Date(e.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
     const det = [
@@ -2299,20 +2305,29 @@ function renderMbAvisos() {
       e.valor ? fmtMoeda(e.valor) : '', 'plano n. ' + e.user_plan_id,
       e.venda_id ? 'tem venda no app' : '',
     ].filter(Boolean).map(vdEsc).join(' · ');
+    // o mesmo plano mexido duas vezes (lancou na mao e cancelou) vem num card so
+    const mais = (e.tambem || []).map(t => {
+      const q = t.em ? new Date(t.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+      return ((VD_MB_EV[t.tipo] || [t.tipo])[0]).toLowerCase() + (q ? ' em ' + q : '');
+    }).join(' · ');
     return `<div style="border-left:3px solid ${cor};background:rgba(255,255,255,0.03);padding:0.7rem 0.9rem;margin-bottom:0.5rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:240px">
         <div style="color:${cor};font-size:0.72rem;letter-spacing:0.08em">${txt}</div>
         <div style="font-weight:600">${vdEsc(e.aluno_nome || '(aluno nao identificado)')}</div>
         <div style="color:var(--gray);font-size:0.78rem">${det}</div>
+        ${mais ? `<div style="color:${cor};font-size:0.74rem">e tambem: ${vdEsc(mais)}</div>` : ''}
         <div style="color:var(--gray);font-size:0.72rem">${vdEsc(dica)}${quando ? ' · detectado ' + quando : ''}</div>
       </div>
-      <button class="btn-update" onclick="mbAvisoVisto('${vdEsc(e.id)}')">JA VI</button>
+      <button class="btn-update" onclick="mbAvisoVisto(${JSON.stringify(e.ids || [e.id]).replace(/"/g, '&quot;')})">JA VI</button>
     </div>`;
   }).join('');
 }
-async function mbAvisoVisto(id) {
-  try { await vendasApi({ action: 'millbodyEventoVisto', id }); } catch (e) { alert(e.message); return; }
-  vdMbEventos = vdMbEventos.filter(x => x.id !== id);
+async function mbAvisoVisto(ids) {
+  const lista = Array.isArray(ids) ? ids : [ids];
+  if (lista.length > 3 && !confirm(`Fechar ${lista.length} avisos de uma vez?`)) return;
+  try { await vendasApi({ action: 'millbodyEventoVisto', ids: lista }); } catch (e) { alert(e.message); return; }
+  const fora = new Set(lista.map(String));
+  vdMbEventos = vdMbEventos.filter(x => !(x.ids || [x.id]).some(i => fora.has(String(i))));
   renderMbAvisos();
 }
 
