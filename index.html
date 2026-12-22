@@ -3900,18 +3900,26 @@ async function lcCarregarBolsos() {
     document.getElementById('lcCoachWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
   }
 }
+// DESCONTO DE COACH (Fernando, 22/12: "no valor final das vendas dos coachs joga 40% de desconto
+// no dash"). Mora SO AQUI, na tela: a conta no banco continua guardando o preco cheio do que ele
+// pegou, e o que muda e o valor que voce cobra. Por isso toda tela daqui mostra os dois numeros --
+// o que ele pegou e o que vai pagar -- pra conferencia nunca depender de ninguem lembrar do desconto.
+const LC_DESC_COACH = 0.40;
+const lcACobrar = v => Math.round(Number(v || 0) * (1 - LC_DESC_COACH) * 100) / 100;
+
 function lcRenderCoaches(depMes) {
   const l = lcCoaches, devendo = l.reduce((a, c) => a + (c.devendo || 0), 0);
   document.getElementById('lcCoachWrap').innerHTML = l.length
-    ? `<div style="margin-bottom:0.6rem;color:var(--gold);font-weight:600">Os coachs devem ${fmtMoeda(devendo)} hoje</div>`
-      + '<table><thead><tr><th>Coach</th><th>Unidade</th><th>Cadastro</th><th>Consumiu (total)</th><th>Ja pagou</th><th>Deve agora</th><th></th></tr></thead><tbody>'
+    ? `<div style="margin-bottom:0.6rem;color:var(--gold);font-weight:600">Os coachs devem ${fmtMoeda(lcACobrar(devendo))} hoje
+        <span style="color:var(--gray);font-weight:400;font-size:0.82rem">· pegaram ${fmtMoeda(devendo)} e o desconto de coach (40%) ja esta descontado</span></div>`
+      + '<table><thead><tr><th>Coach</th><th>Unidade</th><th>Cadastro</th><th>Consumiu (total)</th><th>Ja pagou</th><th>Deve agora (com 40% off)</th><th></th></tr></thead><tbody>'
       + l.map(c => `<tr style="${c.pode ? '' : 'opacity:.45'}">
           <td>${vdEsc(c.nome || c.email)}<div style="color:var(--gray);font-size:0.74rem">${vdEsc(c.email)}</div></td>
           <td>${vdEsc(c.unidade || '—')}</td>
           <td style="color:var(--gray);font-size:0.78rem">${c.fonte === 'vendas' ? 'app de vendas' : c.fonte === 'personal' ? 'app de personal' : 'na mao'}</td>
           <td class="mono">${fmtMoeda(c.consumido)}</td>
           <td class="mono">${fmtMoeda(c.pago)}</td>
-          <td class="mono" style="color:${c.devendo > 0 ? 'var(--gold)' : 'var(--gray)'}">${fmtMoeda(c.devendo)}</td>
+          <td class="mono" style="color:${c.devendo > 0 ? 'var(--gold)' : 'var(--gray)'}">${fmtMoeda(lcACobrar(c.devendo))}${c.devendo > 0 ? `<div style="color:var(--gray);font-size:0.74rem">pegou ${fmtMoeda(c.devendo)}</div>` : ''}</td>
           <td style="white-space:nowrap">
             <button class="btn-update" onclick="lcExtratoCoach('${vdEsc(c.email)}')">EXTRATO DO MES</button>
             ${c.devendo > 0 && vendasEu && vendasEu.owner ? ` <button class="btn-update" onclick="lcCobrarCoach('${vdEsc(c.email)}', ${c.devendo})">MARCAR COMO PAGO</button> ` : ''}
@@ -3999,7 +4007,11 @@ function lcRenderExtrato(r) {
       ${pagos ? `<div style="border-top:1px solid var(--border);margin-top:0.4rem;padding-top:0.4rem">${pagos}</div>` : ''}
       <div style="border-top:2px solid var(--gold);margin-top:0.5rem;padding-top:0.5rem;display:flex;justify-content:space-between;gap:1rem;font-weight:700">
         <span>Pegou em ${vdEsc(mes)}</span><span class="mono">${fmtMoeda(r.total_mes)}</span></div>
-      <div style="color:var(--gray);font-size:0.82rem;margin-top:0.3rem">Conta inteira, somando os meses: consumiu ${fmtMoeda(c.consumido)}, ja pagou ${fmtMoeda(c.pago)} · <strong style="color:var(--gold)">deve ${fmtMoeda(c.devendo)}</strong></div>
+      <div style="display:flex;justify-content:space-between;gap:1rem;color:var(--lime, var(--gold));font-size:0.9rem;padding-top:0.2rem">
+        <span>Desconto de coach (40%)</span><span class="mono">-${fmtMoeda(r.total_mes - lcACobrar(r.total_mes))}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:1rem;font-weight:800;font-size:1.05rem;padding-top:0.2rem">
+        <span>A PAGAR</span><span class="mono" style="color:var(--gold)">${fmtMoeda(lcACobrar(r.total_mes))}</span></div>
+      <div style="color:var(--gray);font-size:0.82rem;margin-top:0.3rem">Conta inteira, somando os meses: pegou ${fmtMoeda(c.consumido)}, ja pagou ${fmtMoeda(c.pago)} · em aberto ${fmtMoeda(c.devendo)} de produto = <strong style="color:var(--gold)">${fmtMoeda(lcACobrar(c.devendo))} a cobrar</strong></div>
     </div>`;
   lcExtratoTexto = lcExtratoEmTexto(r);
 }
@@ -4013,8 +4025,10 @@ function lcExtratoEmTexto(r) {
     d.compras.forEach(v => l.push('   ' + v.itens.map(i => `${i.qtd > 1 ? i.qtd + 'x ' : ''}${i.nome}`).join(', ')));
   });
   r.pagamentos.forEach(m => l.push(`${m.dia.split('-').reverse().slice(0, 2).join('/')} - ${m.tipo === 'pagamento' ? 'pagou' : m.tipo} ${fmtMoeda(m.valor)}`));
-  l.push('', `Total do mes: ${fmtMoeda(r.total_mes)}`);
-  if (c.devendo !== r.total_mes) l.push(`Em aberto na conta: ${fmtMoeda(c.devendo)}`);
+  l.push('', `Total do mes: ${fmtMoeda(r.total_mes)}`,
+    `Desconto de coach (40%): -${fmtMoeda(r.total_mes - lcACobrar(r.total_mes))}`,
+    `A PAGAR: ${fmtMoeda(lcACobrar(r.total_mes))}`);
+  if (c.devendo !== r.total_mes) l.push('', `Em aberto na conta: ${fmtMoeda(c.devendo)} de produto = ${fmtMoeda(lcACobrar(c.devendo))} a pagar`);
   return l.join('\n');
 }
 function lcCopiarExtrato() {
@@ -4023,7 +4037,8 @@ function lcCopiarExtrato() {
     .catch(() => alert('Nao consegui copiar nesta tela.'));
 }
 async function lcCobrarCoach(email, devendo) {
-  if (!confirm(`Marcar ${fmtMoeda(devendo)} como pago? A conta zera e o historico fica.`)) return;
+  // o que ele paga e o valor com os 40% off; a conta zera inteira (ela guarda o preco cheio)
+  if (!confirm(`Recebeu ${fmtMoeda(lcACobrar(devendo))}? (${fmtMoeda(devendo)} de produto, com o desconto de coach de 40%)\n\nA conta zera e o historico fica.`)) return;
   try { await lojaApi({ action: 'contaPagar', email }); await lcCarregarBolsos(); }
   catch (e) { alert(e.message); }
 }
