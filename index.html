@@ -768,14 +768,20 @@ body.restrito .so-dono { display: none !important; }
     <div style="color:var(--gray);font-size:0.82rem;margin-top:1rem">Lancado em <a href="https://bjj-loja-blacksheep.web.app" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app</a>, o app do balcao (um login por unidade). Produto da loja nao sobe plano no Millbody.</div>
 
     <div class="so-dono">
+    <div class="section-title">ESTOQUE E PERDA</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">A venda do balcao desconta do estoque da unidade. A venda do <strong>autoatendimento nao tem unidade</strong>, entao quem acerta e a <strong>contagem</strong>, feita no app da lojinha de 10 em 10 dias. O que falta na contagem e autoatendimento + perda; o autoatendimento o sistema ja sabe, o que sobra e perda.</div>
+    <div id="lcEstoqueWrap"><div class="empty-state">---</div></div>
+
     <div class="section-title">CATALOGO DE PRODUTOS</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O preco daqui e o que aparece no app e <strong>nao pode ser mudado no balcao</strong>. Roupa e item avulso o vendedor escreve na hora, com o preco.</div>
     <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
-      <input id="lcNovoNome" class="vd-sel" placeholder="Produto (ex: Garrafa BlackSheep)">
-      <input id="lcNovoPreco" class="vd-sel" placeholder="Preco" style="max-width:120px">
+      <input id="lcNovoNome" class="vd-sel" placeholder="Produto (ex: Camiseta G)">
+      <input id="lcNovoPreco" class="vd-sel" placeholder="Preco" style="max-width:110px">
+      <input id="lcNovoCusto" class="vd-sel" placeholder="Custo" style="max-width:110px">
       <button class="btn-update" onclick="lcSalvarProduto()">ADICIONAR</button>
     </div>
     <div id="lcProdWrap"><div class="empty-state">---</div></div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-top:0.8rem">O <strong>custo</strong> e o que a BlackSheep pagou na mercadoria. Sem ele da pra contar a quantidade, mas nao da pra dizer quanto a perda custou. <strong>Roupa so entra no estoque se estiver cadastrada aqui</strong> — enquanto o vendedor escreve "Camiseta G" na mao, com preco livre, nao existe o que contar.</div>
 
     <div class="section-title">SHEEPCOINS DO MES</div>
     <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">R$ 80 de desconto, uma vez por mes. A lista e a <strong>planilha de tokens do dia 1</strong> — ninguem que e ovelha fiel pode estar fora dela. Nao vem do Millbody: plano la fica "ativo" pra sempre e trazia gente sem direito. So quem esta nesta lista aparece no app do balcao.</div>
@@ -3931,8 +3937,49 @@ async function carregarLojaCadastros() {
     lcSheep.periodo = r.periodo || periodo;  // o resumo e o CSV precisam saber de que mes e
     lcRenderProdutos(); lcRenderSheep(); lcRenderUsuarios();
     lcCarregarBolsos();
+    lcCarregarEstoque(periodo);
   } catch (e) {
     document.getElementById('lcProdWrap').innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
+  }
+}
+
+// ── estoque: o fechamento das contagens contra o autoatendimento ──
+// O numero que importa e o da ultima coluna: o que as geladeiras acusaram a menos alem do
+// autoatendimento que o sistema registrou. Isso e perda — bebida que saiu sem venda nenhuma.
+async function lcCarregarEstoque(periodo) {
+  const wrap = document.getElementById('lcEstoqueWrap');
+  try {
+    const r = await lojaApi({ action: 'estoqueFechamento', periodo });
+    const uns = (r.unidades || []).filter(u => u.contagens || u.vendido_itens);
+    if (!uns.length) {
+      wrap.innerHTML = '<div class="empty-state">Nenhuma contagem neste mes. Cada unidade conta a geladeira no app da lojinha, em ESTOQUE DA UNIDADE.</div>';
+      return;
+    }
+    const linhas = uns.map(u => `
+      <tr>
+        <td>${vdEsc(u.unidade)}</td>
+        <td class="mono">${u.contagens || '\u2014'}</td>
+        <td class="mono">${u.vendido_itens || 0}</td>
+        <td class="mono" style="${u.sumiu ? 'color:#E2A24A' : ''}">${u.sumiu || 0}</td>
+        <td class="mono">${u.sobrou || 0}</td>
+        <td class="mono">${u.valor_sumiu ? fmtMoeda(u.valor_sumiu) : '\u2014'}</td>
+      </tr>`).join('');
+    const perda = r.perda_estimada || 0;
+    wrap.innerHTML = '<div class="table-wrap"><table><thead><tr>'
+      + '<th>Unidade</th><th>Contagens</th><th>Vendido no balcao</th><th>Faltou na contagem</th><th>Sobrou</th><th>Custo do que faltou</th>'
+      + '</tr></thead><tbody>' + linhas + '</tbody></table></div>'
+      + `<div style="border-left:3px solid ${perda > 0 ? '#E2A24A' : '#4CAF50'};background:#141414;padding:0.8rem;margin-top:0.8rem;font-size:0.88rem">`
+      + `As geladeiras acusaram <strong>${r.sumiu_total || 0} ${r.sumiu_total === 1 ? 'item' : 'itens'}</strong> a menos. `
+      + `O autoatendimento registrou <strong>${r.autoatendimento_itens || 0}</strong>. `
+      + (perda > 0
+        ? `Sobra <strong style="color:#E2A24A">${perda} ${perda === 1 ? 'item' : 'itens'} de perda</strong> — saiu sem venda nenhuma.`
+        : 'Nao sobrou nada: toda a diferenca se explica pelo autoatendimento.')
+      + (r.sem_contagem && r.sem_contagem.length
+        ? `<br><span style="color:var(--gray)">Ainda nao contaram neste mes: ${r.sem_contagem.map(vdEsc).join(', ')}. Sem a contagem delas esse numero nao fecha.</span>`
+        : '')
+      + '</div>';
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-state">${vdEsc(e.message)}</div>`;
   }
 }
 
@@ -4101,10 +4148,14 @@ function lcIrLogins() {
 function lcRenderProdutos() {
   const l = lcProdutos;
   document.getElementById('lcProdWrap').innerHTML = l.length
-    ? '<table><thead><tr><th>Produto</th><th>Preco</th><th>No app</th><th></th></tr></thead><tbody>' + l.map(p => `
+    ? '<table><thead><tr><th>Produto</th><th>Preco</th><th>Custo</th><th>Margem</th><th>No app</th><th></th></tr></thead><tbody>' + l.map(p => `
       <tr>
         <td><input class="vd-sel" style="width:100%" id="lcpn_${p.id}" value="${vdEsc(p.nome)}"></td>
-        <td><input class="vd-sel" style="max-width:110px" id="lcpp_${p.id}" value="${Number(p.preco).toFixed(2).replace('.', ',')}"></td>
+        <td><input class="vd-sel" style="max-width:100px" id="lcpp_${p.id}" value="${Number(p.preco).toFixed(2).replace('.', ',')}"></td>
+        <td><input class="vd-sel" style="max-width:100px" id="lcpc_${p.id}" value="${p.custo == null ? '' : Number(p.custo).toFixed(2).replace('.', ',')}" placeholder="—"></td>
+        <td style="white-space:nowrap">${p.custo == null ? '<span style="color:var(--gray)">—</span>'
+          : (Number(p.preco) > 0 ? '<span style="color:' + (Number(p.preco) - Number(p.custo) > 0 ? '#4CAF50' : 'var(--red,#E24)') + '">'
+            + fmtMoeda(Number(p.preco) - Number(p.custo)) + '</span>' : '—')}</td>
         <td>${p.ativo === false ? '<span style="color:var(--gray)">fora</span>' : '<span style="color:#4CAF50">aparece</span>'}</td>
         <td style="white-space:nowrap">
           <span style="cursor:pointer;color:var(--gold);text-decoration:underline dotted" onclick="lcSalvarProduto('${p.id}')">salvar</span>
@@ -4116,10 +4167,15 @@ function lcRenderProdutos() {
 async function lcSalvarProduto(id) {
   const nome = id ? document.getElementById('lcpn_' + id).value : document.getElementById('lcNovoNome').value;
   const preco = id ? document.getElementById('lcpp_' + id).value : document.getElementById('lcNovoPreco').value;
+  const custo = id ? document.getElementById('lcpc_' + id).value : document.getElementById('lcNovoCusto').value;
   if (!String(nome).trim()) { alert('Escreva o nome do produto'); return; }
   try {
-    await lojaApi({ action: 'produtoSalvar', id: id || null, nome, preco });
-    if (!id) { document.getElementById('lcNovoNome').value = ''; document.getElementById('lcNovoPreco').value = ''; }
+    await lojaApi({ action: 'produtoSalvar', id: id || null, nome, preco, custo });
+    if (!id) {
+      document.getElementById('lcNovoNome').value = '';
+      document.getElementById('lcNovoPreco').value = '';
+      document.getElementById('lcNovoCusto').value = '';
+    }
     await carregarLojaCadastros();
   } catch (e) { alert(e.message); }
 }
