@@ -800,6 +800,34 @@ body.restrito .so-dono { display: none !important; }
     </div>
     <div id="lcScAchados"></div>
     <div id="lcScWrap" class="hidden"><div class="empty-state">---</div></div>
+
+    <!-- PARCEIROS DO SHEEPCOINS (veio do _dash.html em 22/12, na consolidacao num dashboard so).
+         Fica colado no SheepCoins porque o desconto sai do bonus do aluno. -->
+    <div class="section-title">FRUTARIA: QUEM USOU O BONUS LA</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Cada linha e um QR que o aluno gerou. O desconto sai do bonus dele na hora de gerar; a compra e o total do cupom que o caixa da Frutaria fotografou. E esse papel que voce bate com o que eles tem no caixa. QR gerado e nao usado ainda nao virou desconto pra ninguem.</div>
+    <div class="kpi-row">
+      <div class="kpi-card"><div class="kpi-label">Descontado na Frutaria</div><div class="kpi-value" id="pcTotal">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem">so os QR ja usados</div></div>
+      <div class="kpi-card"><div class="kpi-label">Compras dos alunos</div><div class="kpi-value" id="pcCompras">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">QR usados</div><div class="kpi-value" id="pcUsados">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Em aberto</div><div class="kpi-value" id="pcAbertos">--</div><div style="color:var(--gray);font-size:0.7rem;margin-top:0.3rem">gerados e nao usados</div></div>
+      <div class="kpi-card"><div class="kpi-label">Para revisar</div><div class="kpi-value" id="pcRevisar">--</div></div>
+    </div>
+    <div style="margin-bottom:0.8rem;display:flex;gap:0.8rem;flex-wrap:wrap">
+      <button class="btn-update" onclick="pcExportarCSV()">EXPORTAR CSV</button>
+    </div>
+    <div id="pcWrap" class="table-wrap"><div class="empty-state">---</div></div>
+    <div id="pcCupomWrap"></div>
+
+    <div class="section-title">LOGIN DA LOJA PARCEIRA</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Um login por parceiro. E com ele que o caixa de la abre o QR do aluno em <a href="https://bjj-loja-blacksheep.web.app/v" target="_blank" style="color:var(--gold)">bjj-loja-blacksheep.web.app/v</a>, fotografa o cupom e da o desconto. Sem login ninguem queima QR nenhum. Pra trocar a senha de um login que ja existe, escreva a nova senha e salve de novo.</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.8rem">
+      <select id="pcLParceiro" class="vd-sel"></select>
+      <input id="pcLEmail" class="vd-sel" placeholder="Email da loja" type="email">
+      <input id="pcLNome" class="vd-sel" placeholder="Nome (ex: Caixa Frutaria)">
+      <input id="pcLSenha" class="vd-sel" placeholder="Senha inicial" type="password" autocomplete="new-password">
+      <button class="btn-update" onclick="pcSalvarLogin()">SALVAR LOGIN</button>
+    </div>
+    <div id="pcLoginsWrap"><div class="empty-state">---</div></div>
     </div><!-- fim so-dono: catalogo + sheepcoins -->
 
     <!-- PEGAR FIADO: o aluno pede na lojinha e so pega depois que o Fernando aprova.
@@ -819,6 +847,17 @@ body.restrito .so-dono { display: none !important; }
       <button class="btn-update" onclick="fiTestarEmail()">TESTAR O E-MAIL DE AVISO</button>
       <span id="fiTeste" style="color:var(--gray);font-size:0.82rem">Alem da tarja aqui em cima, cada pedido tambem chega por e-mail pra voce. Clique pra conferir se esta chegando.</span>
     </div>
+
+    <!-- PEGOU E NAO PAGOU (veio do _dash.html em 22/12). Fica junto do fiado porque e a mesma
+         conversa: aluno que levou e o dinheiro nao entrou. So que aqui ninguem aprovou nada. -->
+    <div class="section-title">PEGOU E NAO PAGOU</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O aluno montou a compra na geladeira, gerou o Pix e sumiu sem pagar: o produto saiu e o dinheiro nao entrou. Quem desistiu no botao nao aparece aqui, so quem abandonou com o Pix na tela. O aluno ve esse aviso na propria tela quando abre a lojinha. BAIXAR tira da lista dele e da sua (use depois de cobrar, ou se voce perdoar).</div>
+    <div class="kpi-row">
+      <div class="kpi-card"><div class="kpi-label">Nao pago no mes</div><div class="kpi-value" id="npTotal">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Compras em aberto</div><div class="kpi-value" id="npQtd">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Pessoas</div><div class="kpi-value" id="npGente">--</div></div>
+    </div>
+    <div id="npWrap" class="table-wrap"><div class="empty-state">---</div></div>
     </div><!-- fim so-dono: fiado -->
 
     <div class="section-title">CONTA DOS COACHS (VOCE COBRA DEPOIS)</div>
@@ -3954,7 +3993,9 @@ async function carregarLojaCadastros() {
     lcUsuarios = r.usuarios || [];
     lcSheep = r.sheepcoins || { alunos: [], usos: [] };
     lcSheep.periodo = r.periodo || periodo;  // o resumo e o CSV precisam saber de que mes e
-    lcRenderProdutos(); lcRenderSheep(); lcRenderUsuarios();
+    lcParceiros = r.parceiros || { catalogo: [], logins: [], usos: [] };
+    lcNaoPagou = r.nao_pagou || [];
+    lcRenderProdutos(); lcRenderSheep(); lcRenderUsuarios(); pcRender(); npRender();
     lcCarregarBolsos();
     lcCarregarEstoque(periodo);
   } catch (e) {
@@ -4216,6 +4257,157 @@ async function lcCobrarCoach(email, devendo) {
 function lcIrLogins() {
   document.getElementById('lcUsuariosWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => document.getElementById('lcUNome').focus(), 400);
+}
+
+
+// ── PARCEIROS DO SHEEPCOINS e PEGOU E NAO PAGOU ────────────────────────────────
+// Vieram do _dash.html em 22/12, quando o Fernando decidiu ter um dashboard so. O backend
+// e o mesmo de sempre: a action painel ja devolve parceiros e nao_pagou, so ninguem lia aqui.
+let lcParceiros = { catalogo: [], logins: [], usos: [] };
+let lcNaoPagou = [];
+
+// PEGOU E NAO PAGOU: gerou o Pix no autoatendimento e abandonou. O produto saiu da geladeira.
+function npRender() {
+  const lin = lcNaoPagou || [];
+  const soma = lin.reduce((a, x) => a + (x.valor || 0), 0);
+  const el = document.getElementById('npTotal');
+  el.textContent = fmtMoeda(soma);
+  el.style.color = soma > 0 ? '#D9534F' : '';
+  document.getElementById('npQtd').textContent = fmtNum(lin.length);
+  document.getElementById('npGente').textContent = fmtNum(new Set(lin.map(x => x.email || x.nome)).size);
+  document.getElementById('npWrap').innerHTML = lin.length
+    ? '<table><thead><tr><th>Quando</th><th>Quem</th><th>Levou</th><th>Unidade</th><th>Valor</th><th></th></tr></thead><tbody>'
+      + lin.map(x => {
+        const quando = x.em ? new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+          : (x.data ? x.data.split('-').reverse().slice(0, 2).join('/') : '--');
+        // compra feita sem ninguem logado: da pra cobrar olhando a camera, mas o app nao
+        // tem como mostrar aviso nenhum pra essa pessoa
+        const semLogin = !x.email || x.email === 'autoatendimento';
+        return `<tr><td>${quando}</td>
+          <td>${semLogin ? '<span style="color:var(--gray)">Sem login</span>' : vdEsc(x.nome || '--')}
+            <br><span style="color:var(--gray);font-size:0.72rem">${semLogin
+              ? 'ninguem estava logado: nao da pra avisar' : vdEsc(x.email || '')}</span></td>
+          <td>${vdEsc(x.produto || '--')}</td><td>${vdEsc(x.unidade || '--')}</td>
+          <td style="color:#D9534F">${fmtMoeda(x.valor || 0)}</td>
+          <td><button class="btn-update" onclick="npBaixar('${x.id}')">BAIXAR</button></td></tr>`;
+      }).join('') + '</tbody></table>'
+    : '<div class="empty-state">Ninguem pegou sem pagar neste mes.</div>';
+}
+async function npBaixar(id) {
+  if (!confirm('Tirar essa compra da lista? O aviso some da tela do aluno tambem.')) return;
+  try {
+    await lojaApi({ action: 'naoPagouResolver', venda_id: id });
+    await carregarLojaCadastros();
+  } catch (e) { alert(e.message); }
+}
+
+// (o bonus ja saiu da conta dele, mas a Frutaria ainda nao deu desconto nenhum).
+function pcRender() {
+  const usos = lcParceiros.usos || [], cat = lcParceiros.catalogo || [];
+  const usados = usos.filter(x => x.status === 'usado');
+  const abertos = usos.filter(x => x.status === 'aberto');
+  const rev = usados.filter(x => x.revisar).length;
+  document.getElementById('pcTotal').textContent = fmtMoeda(usados.reduce((a, x) => a + (x.valor || 0), 0));
+  document.getElementById('pcCompras').textContent = fmtMoeda(usados.reduce((a, x) => a + (x.compra || 0), 0));
+  document.getElementById('pcUsados').textContent = fmtNum(usados.length);
+  document.getElementById('pcAbertos').textContent = fmtNum(abertos.length);
+  const elR = document.getElementById('pcRevisar');
+  elR.textContent = rev; elR.style.color = rev ? '#E0A852' : '';
+
+  document.getElementById('pcWrap').innerHTML = usos.length
+    ? '<table><thead><tr><th>Quando</th><th>Aluno</th><th>Onde</th><th>Desconto</th><th>Compra</th><th>Situacao</th><th>Cupom</th></tr></thead><tbody>'
+      + usos.map(x => {
+        const q = x.usado_em || x.em;
+        const quando = q ? new Date(q).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '--';
+        const sit = x.status === 'usado' ? '<span style="color:var(--gold)">descontado</span>'
+          : x.status === 'aberto' ? '<span style="color:var(--gray)">QR em aberto</span>'
+          : 'devolvido pro aluno';
+        const alerta = (x.divergencias || []).length
+          ? `<div style="font-size:0.7rem;color:#E0A852;margin-top:0.2rem">${x.divergencias.map(vdEsc).join(' &middot; ')}</div>` : '';
+        return `<tr><td class="mono">${quando}</td><td>${vdEsc(x.nome || '')}</td><td>${vdEsc(x.parceiro_nome || '')}</td>`
+          + `<td class="mono">${x.status === 'usado' ? fmtMoeda(x.valor) : '<span style="color:var(--gray)">' + fmtMoeda(x.valor) + '</span>'}</td>`
+          + `<td class="mono">${x.compra ? fmtMoeda(x.compra) : '--'}</td><td>${sit}${alerta}</td>`
+          + `<td>${x.tem_cupom ? `<span style="cursor:pointer;color:var(--gold);text-decoration:underline dotted" onclick="pcVerCupom('${x.id}')">ver cupom</span>` : '--'}</td></tr>`;
+      }).join('')
+      + `<tr class="total-row"><td>TOTAL DESCONTADO</td><td></td><td></td><td class="mono">${fmtMoeda(usados.reduce((a, x) => a + (x.valor || 0), 0))}</td><td class="mono">${fmtMoeda(usados.reduce((a, x) => a + (x.compra || 0), 0))}</td><td></td><td></td></tr></tbody></table>`
+    : '<div class="empty-state">Ninguem usou o bonus em parceiro neste mes.</div>';
+
+  // o seletor e a lista de logins
+  const sel = document.getElementById('pcLParceiro');
+  if (sel && sel.options.length !== cat.length) {
+    sel.innerHTML = cat.map(p => `<option value="${p.id}">${vdEsc(p.nome)}</option>`).join('');
+  }
+  const logins = lcParceiros.logins || [];
+  document.getElementById('pcLoginsWrap').innerHTML = logins.length
+    ? '<table><thead><tr><th>Email</th><th>Nome</th><th>Parceiro</th><th>Situacao</th><th></th></tr></thead><tbody>'
+      + logins.map(l => {
+        const p = cat.find(c => c.id === l.parceiro);
+        return `<tr><td>${vdEsc(l.email)}</td><td>${vdEsc(l.nome)}</td><td>${vdEsc(p ? p.nome : l.parceiro)}</td>`
+          + `<td>${l.ativo ? 'ativo' : '<span style="color:var(--gray)">desligado</span>'}</td>`
+          + `<td><span style="cursor:pointer;color:var(--gold);text-decoration:underline dotted" onclick="pcAtivarLogin('${vdEsc(l.email)}',${l.ativo ? 'false' : 'true'})">${l.ativo ? 'desligar' : 'ligar'}</span></td></tr>`;
+      }).join('') + '</tbody></table>'
+    : '<div class="empty-state">Nenhuma loja parceira tem login ainda. Sem login o caixa deles nao consegue dar o desconto.</div>';
+}
+
+async function pcVerCupom(id) {
+  const wrap = document.getElementById('pcCupomWrap');
+  wrap.innerHTML = '<div class="empty-state">Abrindo a foto...</div>';
+  try {
+    const r = await lojaApi({ action: 'parceiroCupom', id });
+    const u = (lcParceiros.usos || []).find(x => x.id === id) || {};
+    wrap.innerHTML = `<div style="border:1px solid var(--border);border-radius:6px;padding:1rem;margin-top:0.8rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem">
+        <div><b>${vdEsc(u.nome || '')}</b> &middot; compra ${fmtMoeda(u.compra || 0)} &middot; desconto ${fmtMoeda(u.valor || 0)}
+        <div style="color:var(--gray);font-size:0.75rem">foto mandada por ${vdEsc(r.por || '--')}</div></div>
+        <span style="cursor:pointer;color:var(--gold)" onclick="document.getElementById('pcCupomWrap').innerHTML=''">fechar</span>
+      </div>
+      <img src="data:image/jpeg;base64,${r.imagem}" style="max-width:420px;width:100%;border-radius:4px">
+    </div>`;
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { wrap.innerHTML = '<div class="empty-state">' + vdEsc(e.message) + '</div>'; }
+}
+
+async function pcSalvarLogin() {
+  const parceiro = document.getElementById('pcLParceiro').value;
+  const email = document.getElementById('pcLEmail').value.trim();
+  const nome = document.getElementById('pcLNome').value.trim();
+  const senha = document.getElementById('pcLSenha').value;
+  if (!parceiro || !email) { alert('Escolha o parceiro e escreva o email'); return; }
+  try {
+    const r = await lojaApi({ action: 'parceiroLoginSalvar', parceiro, email, nome, senha });
+    document.getElementById('pcLEmail').value = ''; document.getElementById('pcLNome').value = '';
+    document.getElementById('pcLSenha').value = '';
+    alert(r.criada ? 'Login criado. Passe o email e a senha pra loja.' : 'Login atualizado.');
+    await carregarLojaCadastros();
+  } catch (e) { alert(e.message); }
+}
+
+async function pcAtivarLogin(email, ativo) {
+  try { await lojaApi({ action: 'parceiroLoginAtivo', email, ativo }); await carregarLojaCadastros(); }
+  catch (e) { alert(e.message); }
+}
+
+function pcExportarCSV() {
+  const l = lcParceiros.usos || [];
+  if (!l.length) { alert('Nada pra exportar'); return; }
+  const linhas = [['Quando', 'Aluno', 'Parceiro', 'Desconto', 'Compra', 'Situacao', 'Observacao'].join(';')];
+  l.forEach(x => {
+    const q = x.usado_em || x.em;
+    linhas.push([
+      q ? new Date(q).toLocaleString('pt-BR') : '',
+      (x.nome || '').replace(/;/g, ','),
+      (x.parceiro_nome || '').replace(/;/g, ','),
+      String(x.valor || 0).replace('.', ','),
+      String(x.compra || 0).replace('.', ','),
+      x.status === 'usado' ? 'descontado' : x.status === 'aberto' ? 'QR em aberto' : 'devolvido',
+      (x.divergencias || []).join(' / ').replace(/;/g, ','),
+    ].join(';'));
+  });
+  const blob = new Blob(['\ufeff' + linhas.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'parceiros-' + document.getElementById('mesSelector').value + '.csv';
+  a.click();
 }
 
 // ── catalogo ──
