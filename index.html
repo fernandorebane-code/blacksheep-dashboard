@@ -757,6 +757,7 @@ body.restrito .so-dono { display: none !important; }
     <div class="section-title">POR FUNCIONARIO</div>
     <div id="ljFuncWrap"><div class="empty-state">---</div></div>
     <div class="section-title">LANCAMENTOS</div>
+    <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">Aqui ficam so as compras que usaram <strong>SheepCoins</strong>, que sao as que voce precisa conferir. As outras vendas abrem clicando num dia no calendario la em cima — ou no VER TODAS DO MES.</div>
     <div style="margin-bottom:0.8rem;display:flex;gap:0.8rem;flex-wrap:wrap">
       <select id="ljFiltroUnidade" class="vd-sel"><option value="">TODAS AS UNIDADES</option></select>
       <select id="ljFiltroFunc" class="vd-sel"><option value="">TODOS OS FUNCIONARIOS</option></select>
@@ -2186,6 +2187,10 @@ let lojaMes = [];      // vendas da lojinha do mes escolhido (aba LOJINHA), ja s
 let lojaPendentes = []; // Pix gerado e ainda nao pago: nao entra em total nenhum
 let lojaJanela = [];   // o mesmo dos 14 meses, pras parcelas de credito da lojinha
 let ljDia = '';        // dia escolhido no calendario da LOJINHA ('' = mes inteiro)
+// LANCAMENTOS: por padrao a lista mostra SO quem usou SheepCoins (Fernando, 22/12: "ta ficando
+// muito extensa vendo todas as vendas"). O resto das vendas abre clicando num dia do calendario,
+// ou no botao de ver o mes inteiro. Esta flag e o "mes inteiro" ligado na mao.
+let ljTudo = false;
 let ljPorDia = {};     // resumo de cada dia do mes, pro balao que abre ao passar o mouse
 
 // quando cada venda vira dinheiro: credito 1a parcela 30 dias depois e uma a cada
@@ -2991,6 +2996,7 @@ function ljRenderCalendario() {
 function ljVerDia(d) {
   ljTipOff();
   ljDia = (d && d === ljDia) ? '' : d;
+  if (ljDia) ljTudo = false;   // escolheu um dia: a lista passa a ser a dele
   ljRenderCalendario();
   renderListaLojinha();
 }
@@ -3066,10 +3072,38 @@ function lojinhaFiltrada() {
     && (!ljDia || String(v.data || '').slice(0, 10) === ljDia));
 }
 
+// o que a TELA mostra: o filtro inteiro so quando ha um dia escolhido ou o mes esta aberto na mao
+function lojinhaDaTela() {
+  const base = lojinhaFiltrada();
+  return (ljDia || ljTudo) ? base : base.filter(v => v.sheepcoins);
+}
+function ljVerTudo(lig) { ljTudo = !!lig; if (lig) ljDia = ''; ljRenderCalendario(); renderListaLojinha(); }
+
 function renderListaLojinha() {
-  const lista = lojinhaFiltrada();
-  if (!lista.length) { document.getElementById('ljListaWrap').innerHTML = `<div class="empty-state">${lojaMes.length ? (ljDia ? 'Nenhuma venda em ' + ljDia.split('-').reverse().join('/') : 'Nenhuma venda com esses filtros') : 'Nenhuma venda da lojinha neste mes'}</div>`; return; }
-  let h = '<table><thead><tr><th>Data</th><th>Unidade</th><th>Produto</th><th>Qtd</th><th>Cliente</th><th>Pagamento</th><th>Valor</th><th>Funcionario</th><th></th></tr></thead><tbody>';
+  const lista = lojinhaDaTela(), todas = lojinhaFiltrada();
+  const dia = ljDia ? ljDia.split('-').reverse().slice(0, 2).join('/') : '';
+  // a barra diz o que esta na tela e como ver o resto, pra ninguem achar que sumiu venda
+  const barra = ljDia
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.6rem">
+        <div style="font-weight:600">Vendas de ${dia} · ${fmtNum(todas.length)} ${todas.length === 1 ? 'venda' : 'vendas'}</div>
+        <button class="vd-link" onclick="ljVerDia('')">voltar pros SheepCoins do mes</button></div>`
+    : ljTudo
+      ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.6rem">
+        <div style="font-weight:600">Todas as ${fmtNum(todas.length)} vendas do mes</div>
+        <button class="vd-link" onclick="ljVerTudo(false)">voltar pros SheepCoins</button></div>`
+      : `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.6rem">
+        <div><strong>${fmtNum(lista.length)}</strong> ${lista.length === 1 ? 'compra' : 'compras'} com SheepCoins
+          <span style="color:var(--gray);font-size:0.82rem">de ${fmtNum(todas.length)} ${todas.length === 1 ? 'venda' : 'vendas'} no mes · clique num dia no calendario pra ver as vendas dele</span></div>
+        <button class="btn-update" onclick="ljVerTudo(true)">VER TODAS DO MES</button></div>`;
+  if (!lista.length) {
+    document.getElementById('ljListaWrap').innerHTML = barra + `<div class="empty-state">${!lojaMes.length
+      ? 'Nenhuma venda da lojinha neste mes'
+      : ljDia ? 'Nenhuma venda em ' + dia
+      : todas.length ? 'Nenhuma compra com SheepCoins' + (ljTudo ? '' : ' — as outras vendas estao no calendario acima')
+      : 'Nenhuma venda com esses filtros'}</div>`;
+    return;
+  }
+  let h = barra + '<table><thead><tr><th>Data</th><th>Unidade</th><th>Produto</th><th>Qtd</th><th>Cliente</th><th>Pagamento</th><th>Valor</th><th>Funcionario</th><th></th></tr></thead><tbody>';
   lista.forEach(v => {
     const nota = [...(v.divergencias || []), v.observacao ? 'Obs: ' + v.observacao : ''].filter(Boolean).join(' | ');
     h += `<tr>
