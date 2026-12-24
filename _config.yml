@@ -18,3 +18,6 @@ exclude:
   # So o script que gera esse arquivo fica de fora.
   - dados/atualizar-atletas.py
   - dados/montar-provas.py
+  # prototipos/ sao telas de teste com dados ficticios: ficam no repositorio,
+  # mas nao vao para o site publicado.
+  - prototipos

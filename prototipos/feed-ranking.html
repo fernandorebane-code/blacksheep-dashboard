@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blacksheep Club</title>
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência e evolução por categoria e unidade, e vê os próprios testes e a sequência de semanas. Visual escuro com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: coluna unica de celular (ate 560px), cabecalho fixo em cima, tres abas fixas embaixo.
+   Tema unico, de proposito: e a identidade da Blacksheep (preto + verde-limao). */
+:root{
+  color-scheme:dark;
+  --black:#0a0a0a;
+  --surface:#111111;
+  --surface2:#181818;
+  --surface3:#222220;
+  --gold:#D4FF00;
+  --gold-dim:rgba(212,255,0,0.12);
+  --white:#f5f5f0;
+  --gray:#8f8f86;
+  --border:rgba(212,255,0,0.18);
+  --border-soft:rgba(255,255,255,0.08);
+  --green:#52C07A;
+  --red:#E05252;
+  --silver:#C9C9C2;
+  --bronze:#C08A52;
+  --display:'Bebas Neue','Arial Narrow',Impact,sans-serif;
+  --body:'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'DM Mono',ui-monospace,Menlo,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+html{-webkit-text-size-adjust:100%;}
+body{background:var(--black);color:var(--white);font-family:var(--body);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit;}
+button{cursor:pointer;}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;background:var(--black);}
+
+header{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--border);padding:0 16px;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.logo{font-family:var(--display);font-size:1.35rem;letter-spacing:0.1em;white-space:nowrap;}
+.logo b{color:var(--gold);font-weight:400;}
+.temporada{font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--gray);text-align:right;line-height:1.3;}
+.temporada strong{color:var(--white);font-weight:600;}
+.demo{background:var(--gold-dim);color:var(--gold);font-size:0.72rem;letter-spacing:0.04em;padding:6px 16px;text-align:center;}
+
+main{flex:1;padding:16px 16px 96px;display:flex;flex-direction:column;gap:14px;}
+h2{font-family:var(--display);font-weight:400;font-size:1.5rem;letter-spacing:0.06em;line-height:1;text-wrap:balance;}
+.rotulo{font-size:0.68rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--gray);}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;}
+
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;z-index:20;background:var(--surface);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom);}
+nav button{flex:1;background:none;border:0;border-top:2px solid transparent;padding:12px 4px 11px;font-family:var(--display);font-size:1.05rem;letter-spacing:0.12em;color:var(--gray);}
+nav button[aria-current="page"]{color:var(--gold);border-top-color:var(--gold);}
+
+/* resumo do aluno no topo do feed */
+.resumo{background:var(--surface);border:1px solid var(--border);padding:14px;display:flex;flex-direction:column;gap:12px;}
+.resumo-topo{display:flex;align-items:center;gap:12px;}
+.resumo-topo .quem{flex:1;min-width:0;}
+.resumo-topo .nome{font-weight:600;}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.tile{background:var(--surface2);padding:10px 8px;text-align:center;}
+.tile .v{font-family:var(--display);font-size:1.7rem;line-height:1;color:var(--white);}
+.tile .v.destaque{color:var(--gold);}
+.tile .l{font-size:0.66rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--gray);margin-top:4px;}
+.alvo{font-size:0.85rem;color:var(--gray);}
+.alvo strong{color:var(--white);font-weight:600;}
+.btn{background:var(--gold);border:1px solid var(--gold);color:var(--black);font-weight:700;letter-spacing:0.08em;text-transform:uppercase;font-size:0.85rem;padding:13px 14px;width:100%;}
+.btn:disabled{background:transparent;color:var(--green);border-color:rgba(82,192,122,0.45);cursor:default;}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;}
+.chip{background:transparent;border:1px solid var(--border-soft);color:var(--gray);padding:7px 12px;font-size:0.78rem;letter-spacing:0.04em;}
+.chip[aria-pressed="true"]{border-color:var(--gold);color:var(--gold);background:var(--gold-dim);}
+select{background:var(--surface2);border:1px solid var(--border-soft);padding:8px 10px;font-size:0.82rem;max-width:100%;}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;}
+.filtros label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:130px;}
+
+/* feed */
+.post{background:var(--surface);border:1px solid var(--border-soft);padding:14px;display:flex;flex-direction:column;gap:10px;}
+.post.meu{border-color:var(--border);}
+.post-topo{display:flex;align-items:center;gap:10px;}
+.av{width:38px;height:38px;border-radius:50%;background:var(--surface3);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.8rem;letter-spacing:0.04em;flex:none;color:var(--white);}
+.av.eu{background:var(--gold);color:var(--black);}
+.av.g{width:52px;height:52px;font-size:1rem;}
+.post-topo .quem{flex:1;min-width:0;}
+.post-topo .nome{font-weight:600;overflow-wrap:anywhere;}
+.sub{font-size:0.76rem;color:var(--gray);}
+.tipo{font-size:0.64rem;letter-spacing:0.12em;text-transform:uppercase;padding:3px 7px;border:1px solid var(--border-soft);color:var(--gray);white-space:nowrap;}
+.tipo.pr,.tipo.teste{border-color:var(--gold);color:var(--gold);}
+.tipo.sequencia{border-color:rgba(82,192,122,0.5);color:var(--green);}
+.post .titulo{font-size:1rem;font-weight:600;}
+.post .detalhe{font-size:0.86rem;color:var(--gray);}
+.post .marca{font-family:var(--display);font-size:2rem;line-height:1;color:var(--gold);letter-spacing:0.03em;}
+.acoes{display:flex;gap:8px;border-top:1px solid var(--border-soft);padding-top:10px;}
+.acao{background:none;border:1px solid var(--border-soft);padding:7px 12px;font-size:0.8rem;color:var(--gray);display:flex;align-items:center;gap:7px;}
+.acao[aria-pressed="true"]{color:var(--gold);border-color:var(--gold);background:var(--gold-dim);}
+.acao svg{width:15px;height:15px;flex:none;}
+.coments{display:flex;flex-direction:column;gap:8px;}
+.coment{font-size:0.86rem;overflow-wrap:anywhere;}
+.coment b{font-weight:600;}
+.form-coment{display:flex;gap:8px;}
+.form-coment input{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border-soft);padding:9px 10px;font-size:0.86rem;}
+.form-coment button{background:var(--surface3);border:1px solid var(--border-soft);padding:9px 12px;font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;}
+
+/* ranking */
+.abas{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--border-soft);}
+.abas button{background:none;border:0;padding:10px 4px;font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--gray);}
+.abas button[aria-pressed="true"]{background:var(--gold);color:var(--black);font-weight:700;}
+.explica{font-size:0.82rem;color:var(--gray);}
+.lista{display:flex;flex-direction:column;border:1px solid var(--border-soft);}
+.linha{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border-soft);background:var(--surface);}
+.linha:last-child{border-bottom:0;}
+.linha.eu{background:var(--gold-dim);box-shadow:inset 3px 0 0 var(--gold);}
+.pos{font-family:var(--display);font-size:1.35rem;width:30px;text-align:center;color:var(--gray);flex:none;}
+.pos.p1{color:var(--gold);}.pos.p2{color:var(--silver);}.pos.p3{color:var(--bronze);}
+.linha .quem{flex:1;min-width:0;}
+.linha .nome{font-weight:600;font-size:0.92rem;overflow-wrap:anywhere;}
+.linha .valor{text-align:right;flex:none;}
+.linha .valor .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.02rem;font-weight:500;}
+.linha .valor .v.sobe{color:var(--green);}
+.linha .valor .v.desce{color:var(--red);}
+
+/* perfil */
+.cartao{background:var(--surface);border:1px solid var(--border-soft);padding:14px;display:flex;flex-direction:column;gap:12px;}
+.perfil-topo{display:flex;align-items:center;gap:14px;}
+.tiles.q4{grid-template-columns:repeat(4,1fr);}
+.calendario{display:grid;grid-template-columns:auto repeat(7,1fr);gap:5px;align-items:center;}
+.calendario .dia,.calendario .sem{font-size:0.64rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--gray);text-align:center;}
+.calendario .sem{text-align:left;padding-right:6px;white-space:nowrap;}
+.cel{aspect-ratio:1;background:var(--surface3);max-height:34px;}
+.cel.sim{background:var(--gold);}
+.cel.futuro{background:transparent;border:1px dashed var(--border-soft);}
+.cel.hoje{outline:1px solid var(--white);outline-offset:1px;}
+.legenda{display:flex;gap:14px;flex-wrap:wrap;font-size:0.74rem;color:var(--gray);}
+.legenda span{display:flex;align-items:center;gap:6px;}
+.legenda i{width:11px;height:11px;display:inline-block;background:var(--surface3);}
+.legenda i.sim{background:var(--gold);}
+.tabela{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:0.86rem;}
+th{font-size:0.64rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--gray);font-weight:500;text-align:right;padding:6px 6px;border-bottom:1px solid var(--border-soft);}
+th:first-child,td:first-child{text-align:left;padding-left:0;}
+td.num,th{white-space:nowrap;}
+.escala{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;}
+.escala button{background:var(--surface2);border:1px solid var(--border-soft);padding:10px 0;font-family:var(--mono);}
+.escala button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:var(--black);font-weight:700;}
+.pergunta{display:flex;flex-direction:column;gap:6px;}
+.pontas{display:flex;justify-content:space-between;font-size:0.7rem;color:var(--gray);}
+td{padding:9px 6px;border-bottom:1px solid var(--border-soft);text-align:right;}
+tr:last-child td{border-bottom:0;}
+.selos{display:flex;flex-wrap:wrap;gap:8px;}
+.selo{border:1px solid var(--border);color:var(--gold);padding:6px 10px;font-size:0.76rem;letter-spacing:0.04em;}
+.selo.falta{border-color:var(--border-soft);color:var(--gray);}
+.regras{display:flex;flex-direction:column;gap:6px;font-size:0.86rem;}
+.regras div{display:flex;justify-content:space-between;gap:12px;}
+.regras span:last-child{font-family:var(--mono);color:var(--gold);white-space:nowrap;}
+.post img{width:100%;max-height:420px;object-fit:cover;display:block;background:var(--surface3);}
+.compor{background:var(--surface);border:1px solid var(--border-soft);padding:14px;display:flex;flex-direction:column;gap:10px;}
+.compor img{width:100%;max-height:260px;object-fit:cover;display:block;}
+.compor input[type=text],.entrar input{background:var(--surface2);border:1px solid var(--border-soft);padding:11px 10px;width:100%;}
+.arquivo{position:absolute;width:1px;height:1px;opacity:0;}
+.btn2{display:block;text-align:center;background:transparent;border:1px solid var(--border);color:var(--gold);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;font-size:0.8rem;padding:11px 14px;width:100%;cursor:pointer;}
+.arquivo:focus-visible + .btn2{outline:2px solid var(--gold);outline-offset:2px;}
+.linha2{display:flex;gap:8px;}
+.linha2 > *{flex:1;}
+.entrar{margin-top:8vh;background:var(--surface);border:1px solid var(--border);padding:22px 18px;display:flex;flex-direction:column;gap:14px;}
+.entrar h2{font-size:2rem;}
+.entrar label{display:flex;flex-direction:column;gap:6px;}
+.erro{color:var(--red);font-size:0.82rem;}
+nav[hidden]{display:none;}
+@media (max-width:380px){.tiles.q4{grid-template-columns:repeat(2,1fr);}}
+@media (prefers-reduced-motion:no-preference){.post,.linha{transition:background .2s;}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><b>BLACKSHEEP</b> CLUB</div>
+    <div class="temporada"><strong>Temporada 1</strong><br>Semana 6 de 6</div>
+  </header>
+  <div class="demo">Protótipo. Todos os nomes e números são fictícios.</div>
+  <main id="tela"></main>
+  <nav aria-label="Seções">
+    <button type="button" data-aba="feed">Feed</button>
+    <button type="button" data-aba="ranking">Ranking</button>
+    <button type="button" data-aba="perfil">Meu perfil</button>
+  </nav>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// DADOS DE DEMONSTRACAO
+// Tudo abaixo e gerado por sorteio com semente fixa. No app de verdade, este
+// bloco e trocado pela leitura dos check-ins (Millbody / app proprio) e dos
+// resultados lancados pelo coach. O resto da pagina nao muda.
+// ---------------------------------------------------------------------------
+const UNIDADES = ['Moema', 'Pinheiros', 'Berrini', 'Itaim', 'Vila Olímpia', 'Alphaville'];
+const CATEGORIAS = ['Iniciante', 'Intermediário', 'RX'];
+// Autoavaliacao: as mesmas tres perguntas que relogio e pulseira respondem sozinhos.
+// A pontuacao e por RESPONDER, nunca pela nota: premiar nota alta ensina o aluno a mentir.
+const PERGUNTAS = [
+  { id: 'sono', curto: 'sono', texto: 'Como você dormiu?', min: 'Péssimo', max: 'Muito bem' },
+  { id: 'corpo', curto: 'corpo', texto: 'Como o corpo chegou para treinar?', min: 'Destruído', max: 'Inteiro' },
+  { id: 'esforco', curto: 'esforço', texto: 'Quão difícil foi o treino?', min: 'Leve', max: 'No limite' },
+];
+const DIAS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+const SEMANA_ATUAL = 5;   // indice 0..5 -> semana 6
+const DIA_ATUAL = 3;      // quinta
+const EU = 0;
+
+// Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
+const PONTOS = { checkin: 10, pontual: 2, diario: 3, semanaCheia: 20, pr: 15, evolucao: 2 };
+const TREINOS_SEMANA_CHEIA = 3;
+
+const NOMES = ['Caio Mendes', 'Bruna Tavares', 'Diego Pacheco', 'Lívia Sampaio', 'Renan Coelho', 'Paula Quintana',
+  'Tiago Barreto', 'Júlia Falcão', 'Murilo Prates', 'Carla Viana', 'Hugo Seixas', 'Débora Lins',
+  'André Moura', 'Natália Rangel', 'Felipe Cardim', 'Marina Bastos', 'Otávio Leme', 'Sabrina Couto',
+  'Gustavo Neri', 'Elaine Portela', 'Vitor Salgado', 'Camila Amaral', 'Rodrigo Teles', 'Priscila Maia',
+  'Leandro Brito', 'Aline Furtado', 'Marcelo Dutra', 'Yasmin Rocha', 'Eduardo Pires', 'Larissa Bento',
+  'Fábio Arruda', 'Tatiane Gouveia', 'Igor Valente', 'Renata Simões', 'Samuel Cintra', 'Bianca Lobo',
+  'Danilo Freire', 'Vanessa Aguiar', 'Rafael Borba', 'Luana Peixoto', 'César Antunes', 'Isabela Nóbrega',
+  'Mateus Galvão', 'Fernanda Sá', 'Alex Monteiro', 'Kelly Barros', 'Jonas Evangelista', 'Thaís Corrêa'];
+
+function sorteador(semente) { // mulberry32
+  return function () {
+    semente |= 0; semente = semente + 0x6D2B79F5 | 0;
+    let t = Math.imul(semente ^ semente >>> 15, 1 | semente);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const rnd = sorteador(20270101);
+const entre = (a, b) => a + rnd() * (b - a);
+const inteiro = (a, b) => Math.round(entre(a, b));
+
+function gerarAtletas() {
+  return NOMES.map((nome, i) => {
+    const eu = i === EU;
+    const ritmo = eu ? 0.62 : entre(0.22, 0.82);
+    const dias = [];
+    for (let s = 0; s < 6; s++) {
+      const semana = [];
+      for (let d = 0; d < 7; d++) {
+        const futuro = s > SEMANA_ATUAL || (s === SEMANA_ATUAL && d > DIA_ATUAL);
+        if (futuro) { semana.push(null); continue; }
+        if (eu && s === SEMANA_ATUAL && d === DIA_ATUAL) { semana.push(false); continue; } // check-in de hoje ainda nao feito
+        semana.push(rnd() < (d === 6 ? ritmo * 0.15 : ritmo));
+      }
+      dias.push(semana);
+    }
+    const total = dias.flat().filter(Boolean).length;
+    const teste = (ini, fez) => fez ? { ini, fim: Math.round(ini * (1 + entre(-0.03, 0.22))) } : { ini, fim: null };
+    const fezReteste = eu || rnd() > 0.2;
+    const corrida = inteiro(13 * 60, 21 * 60);
+    return {
+      id: i, nome, eu,
+      unidade: eu ? 'Moema' : UNIDADES[i % UNIDADES.length],
+      categoria: eu ? 'Intermediário' : CATEGORIAS[Math.floor(rnd() * 3)],
+      dias,
+      pontuais: Math.round(total * (eu ? 0.8 : entre(0.45, 0.98))),
+      prs: inteiro(0, 4),
+      diarios: Math.round(total * (eu ? 0.6 : entre(0.15, 0.9))), // dias em que respondeu a autoavaliacao
+      testes: {
+        burpees: teste(inteiro(38, 92), fezReteste),
+        calorias: teste(inteiro(45, 110), fezReteste),
+        corrida: fezReteste ? { ini: corrida, fim: Math.round(corrida * (1 - entre(-0.02, 0.12))) } : { ini: corrida, fim: null },
+      },
+    };
+  });
+}
+
+const TESTES = {
+  burpees: { nome: 'Burpees em 5 min', un: 'reps', menorMelhor: false },
+  calorias: { nome: 'Calorias em 5 min', un: 'cal', menorMelhor: false },
+  corrida: { nome: 'Corrida de 3 km', un: '', menorMelhor: true },
+};
+
+// ---------------------------------------------------------------------------
+// CALCULOS
+// ---------------------------------------------------------------------------
+const relogio = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const iniciais = n => n.split(' ').map(p => p[0]).slice(0, 2).join('');
+const primeiroNome = n => n.split(' ')[0];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function evolucaoTeste(chave, t) { // % de melhora; null se nao refez o teste
+  if (t.fim == null) return null;
+  const d = TESTES[chave].menorMelhor ? (t.ini - t.fim) / t.ini : (t.fim - t.ini) / t.ini;
+  return d * 100;
+}
+function evolucaoMedia(a) {
+  const v = Object.keys(TESTES).map(k => evolucaoTeste(k, a.testes[k])).filter(x => x != null);
+  return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+}
+function checkins(a) { return a.dias.flat().filter(Boolean).length; }
+function semanasCheias(a) { return a.dias.filter(s => s.filter(Boolean).length >= TREINOS_SEMANA_CHEIA).length; }
+function sequencia(a) { // semanas seguidas com pelo menos um treino, contando da atual para tras
+  let n = 0;
+  for (let s = SEMANA_ATUAL; s >= 0; s--) { if (a.dias[s].some(Boolean)) n++; else if (s !== SEMANA_ATUAL) break; }
+  return n;
+}
+function pontos(a) {
+  const e = evolucaoMedia(a);
+  return checkins(a) * PONTOS.checkin + a.pontuais * PONTOS.pontual + a.diarios * PONTOS.diario + semanasCheias(a) * PONTOS.semanaCheia
+    + a.prs * PONTOS.pr + Math.max(0, Math.round(e || 0)) * PONTOS.evolucao;
+}
+const METRICAS = {
+  pontos: { rotulo: 'Pontos', valor: pontos, texto: a => pontos(a) + ' pts', sub: a => checkins(a) + ' treinos · ' + a.prs + ' PRs',
+    explica: 'Soma de presença, pontualidade, semanas cheias, PRs e evolução nos testes.' },
+  frequencia: { rotulo: 'Frequência', valor: checkins, texto: a => checkins(a) + ' treinos', sub: a => a.pontuais + ' no horário · ' + sequencia(a) + ' sem. seguidas',
+    explica: 'Quem mais treinou na temporada. Conta um check-in por dia.' },
+  evolucao: { rotulo: 'Evolução', valor: a => { const e = evolucaoMedia(a); return e == null ? -Infinity : e; },
+    texto: a => { const e = evolucaoMedia(a); return e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'; },
+    sub: a => { const t = a.testes.burpees; return 'burpees ' + t.ini + (t.fim == null ? '' : ' → ' + t.fim); },
+    explica: 'Melhora média nos três testes, do começo ao fim da temporada. Cada um compete com o próprio resultado.' },
+};
+function classificar(lista, metrica) {
+  const m = METRICAS[metrica];
+  return lista.slice().sort((a, b) => m.valor(b) - m.valor(a) || a.nome.localeCompare(b.nome));
+}
+
+// ---------------------------------------------------------------------------
+// FEED DE DEMONSTRACAO
+// ---------------------------------------------------------------------------
+const WOD_HOJE = '5 rounds: 400 m de corrida, 15 wall balls, 10 pull-ups';
+function gerarFeed(atletas) {
+  const quando = ['há 8 min', 'há 25 min', 'há 40 min', 'há 1 h', 'há 1 h', 'há 2 h', 'há 3 h', 'há 3 h', 'há 5 h', 'há 6 h', 'ontem', 'ontem', 'ontem', 'há 2 dias'];
+  const levantamentos = ['Clean', 'Back squat', 'Deadlift', 'Snatch', 'Push press'];
+  const falas = ['Boa, monstro!', 'Semana que vem eu te pego.', 'Isso aí, constância.', 'Que tempo é esse?', 'Orgulho da turma das 6h.', 'Bora pro reteste.'];
+  const tipos = ['treino', 'pr', 'treino', 'teste', 'treino', 'sequencia', 'treino', 'pr', 'treino', 'teste', 'treino', 'sequencia', 'treino', 'treino'];
+  const outros = atletas.filter(a => !a.eu);
+  return tipos.map((tipo, i) => {
+    const a = outros[(i * 7 + 3) % outros.length];
+    const p = { id: 'p' + i, autor: a.id, tipo, quando: quando[i], respeitos: inteiro(2, 31), comentarios: [] };
+    if (tipo === 'treino') {
+      p.titulo = 'Fez o WOD do dia'; p.marca = relogio(inteiro(11 * 60, 22 * 60));
+      p.detalhe = WOD_HOJE + ' · ' + (a.categoria === 'RX' ? 'RX' : 'escala ' + a.categoria.toLowerCase());
+    } else if (tipo === 'pr') {
+      const kg = inteiro(8, 28) * 5, mov = levantamentos[i % levantamentos.length];
+      p.titulo = 'PR novo no ' + mov.toLowerCase(); p.marca = kg + ' kg'; p.detalhe = '+5 kg sobre a marca anterior · +' + PONTOS.pr + ' pts';
+    } else if (tipo === 'teste') {
+      const t = a.testes.burpees, fim = t.fim == null ? Math.round(t.ini * 1.1) : t.fim;
+      p.titulo = 'Refez o teste de burpees'; p.marca = t.ini + ' → ' + fim;
+      p.detalhe = 'Burpees em 5 min · ' + ((fim - t.ini) / t.ini * 100).toFixed(0) + '% sobre a semana 1';
+    } else {
+      const n = Math.max(3, sequencia(a) + inteiro(2, 9));
+      p.titulo = 'Fechou mais uma semana treinando'; p.marca = n + ' semanas'; p.detalhe = 'Seguidas, sem ficar uma semana inteira fora';
+    }
+    const n = inteiro(0, 2);
+    for (let c = 0; c < n; c++) p.comentarios.push({ autor: outros[(i * 5 + c * 11 + 1) % outros.length].nome, texto: falas[(i + c * 2) % falas.length] });
+    return p;
+  });
+}
+
+const ATLETAS = gerarAtletas();
+const FEED = gerarFeed(ATLETAS);
+const eu = () => ATLETAS[EU];
+
+// ---------------------------------------------------------------------------
+// ESTADO (o que o aluno mexe na tela)
+// ---------------------------------------------------------------------------
+let estado = { diario: {}, diarioFeito: false, email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
+  soMinhaUnidade: false, metrica: 'pontos', categoria: 'Intermediário', unidade: 'Todas' };
+
+function aplicarCheckin() { // o check-in de hoje entra nos dados, e o ranking se refaz sozinho
+  const a = eu();
+  if (estado.checkin && !a.dias[SEMANA_ATUAL][DIA_ATUAL]) { a.dias[SEMANA_ATUAL][DIA_ATUAL] = true; a.pontuais += 1; }
+  if (estado.diarioFeito && !a.diarioHoje) { a.diarioHoje = true; a.diarios += 1; }
+}
+function guardar() {
+  try { localStorage.setItem('bsclub-estado', JSON.stringify(estado)); } catch (e) { /* sem armazenamento: segue sem lembrar */ }
+}
+
+// ---------------------------------------------------------------------------
+// TELAS
+// ---------------------------------------------------------------------------
+const ICONE_RESPEITO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V6a2 2 0 0 1 4 0v4m0-5a2 2 0 0 1 4 0v5m0-3a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-1a7 7 0 0 1-6-3.5L3 16a2 2 0 0 1 3.4-2L7 15"/></svg>';
+const ICONE_COMENTAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
+const ROTULO_TIPO = { foto: 'Foto', treino: 'Treino', pr: 'PR', teste: 'Teste', sequencia: 'Sequência', checkin: 'Check-in' };
+
+function avatar(a, grande) { return `<div class="av${a.eu ? ' eu' : ''}${grande ? ' g' : ''}" aria-hidden="true">${esc(iniciais(a.nome))}</div>`; }
+
+function posicaoDe(a, metrica) {
+  const lista = classificar(ATLETAS.filter(x => x.categoria === a.categoria), metrica);
+  return { pos: lista.findIndex(x => x.id === a.id) + 1, lista };
+}
+
+function telaFeed() {
+  const a = eu(), { pos, lista } = posicaoDe(a, 'pontos');
+  const acima = lista[pos - 2];
+  const alvo = acima
+    ? `Faltam <strong>${pontos(acima) - pontos(a) + 1} pts</strong> para passar <strong>${esc(acima.nome)}</strong> e subir para ${pos - 1}º.`
+    : 'Você lidera a categoria. Segura a ponta até domingo.';
+  const ganho = PONTOS.checkin + PONTOS.pontual;
+  let posts = FEED.slice();
+  if (estado.checkin) posts.unshift({ id: 'meu', autor: EU, tipo: 'checkin', quando: 'agora', titulo: 'Fez o check-in de hoje',
+    marca: '+' + ganho + ' pts', detalhe: 'No horário · ' + WOD_HOJE, respeitos: 0, comentarios: [] });
+  posts = estado.meusPosts.map(f => ({ id: f.id, autor: EU, tipo: 'foto', quando: f.quando, titulo: f.legenda || 'Postou uma foto do treino',
+    marca: '', detalhe: '', img: f.img, respeitos: 0, comentarios: [] })).concat(posts);
+  if (estado.soMinhaUnidade) posts = posts.filter(p => ATLETAS[p.autor].unidade === a.unidade);
+
+  return `
+  <section class="resumo" aria-label="Seu resumo">
+    <div class="resumo-topo">${avatar(a, true)}
+      <div class="quem"><div class="nome">${esc(a.nome)}</div><div class="sub">${esc(a.unidade)} · ${esc(a.categoria)}</div></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="v destaque">${pos}º</div><div class="l">na categoria</div></div>
+      <div class="tile"><div class="v">${pontos(a)}</div><div class="l">pontos</div></div>
+      <div class="tile"><div class="v">${sequencia(a)}</div><div class="l">sem. seguidas</div></div>
+    </div>
+    <p class="alvo">${alvo}</p>
+    <button class="btn" type="button" data-acao="checkin" ${estado.checkin ? 'disabled' : ''}>${estado.checkin ? 'Check-in de hoje feito' : 'Fazer check-in de hoje (+' + ganho + ' pts)'}</button>
+  </section>
+  ${estado.checkin && !estado.diarioFeito ? `<section class="cartao" aria-label="Autoavaliação de hoje">
+    <div class="rotulo">Como foi hoje? Três toques, +${PONTOS.diario} pts</div>
+    ${PERGUNTAS.map(q => `<div class="pergunta"><div>${q.texto}</div>
+      <div class="escala" role="group" aria-label="${q.texto}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-acao="nota" data-q="${q.id}" data-v="${n}" aria-pressed="${estado.diario[q.id] === n}">${n}</button>`).join('')}</div>
+      <div class="pontas"><span>${q.min}</span><span>${q.max}</span></div></div>`).join('')}
+    <button class="btn" type="button" data-acao="salvar-diario" ${PERGUNTAS.every(q => estado.diario[q.id]) ? '' : 'disabled style="color:var(--gray);border-color:var(--border-soft)"'}>Salvar respostas</button>
+  </section>` : ''}
+  <form class="compor" id="form-foto">
+    ${estado.rascunhoFoto ? `<img src="${estado.rascunhoFoto}" alt="Foto escolhida para postar">
+    <input id="legenda-foto" type="text" maxlength="120" placeholder="Escreva uma legenda" aria-label="Legenda da foto" value="${esc(estado.legenda)}">
+    <div class="linha2"><button class="btn2" type="button" data-acao="descartar-foto">Descartar</button><button class="btn" type="submit">Postar</button></div>`
+    : `<input class="arquivo" id="arquivo-foto" type="file" accept="image/*"><label class="btn2" for="arquivo-foto">Postar foto do treino</label>`}
+    ${estado.erroFoto ? `<p class="erro">${esc(estado.erroFoto)}</p>` : ''}
+  </form>
+  <div class="chips" role="group" aria-label="Filtro do feed">
+    <button class="chip" type="button" data-acao="filtro-feed" data-v="0" aria-pressed="${!estado.soMinhaUnidade}">Todas as unidades</button>
+    <button class="chip" type="button" data-acao="filtro-feed" data-v="1" aria-pressed="${estado.soMinhaUnidade}">Só ${esc(a.unidade)}</button>
+  </div>
+  ${posts.map(cartaoPost).join('') || '<p class="explica">Ninguém da sua unidade postou ainda hoje.</p>'}`;
+}
+
+function cartaoPost(p) {
+  const a = ATLETAS[p.autor], dei = !!estado.respeitos[p.id];
+  const coments = p.comentarios.concat(estado.comentarios[p.id] || []);
+  const aberto = !!estado.aberto[p.id];
+  return `
+  <article class="post${a.eu ? ' meu' : ''}">
+    <div class="post-topo">${avatar(a)}
+      <div class="quem"><div class="nome">${esc(a.nome)}</div><div class="sub">${esc(a.unidade)} · ${esc(a.categoria)} · ${esc(p.quando)}</div></div>
+      <span class="tipo ${p.tipo}">${ROTULO_TIPO[p.tipo]}</span>
+    </div>
+    ${p.img ? `<img src="${p.img}" alt="Foto postada por ${esc(a.nome)}">` : ''}
+    <div class="titulo">${esc(p.titulo)}</div>
+    ${p.marca ? `<div class="marca">${esc(p.marca)}</div>` : ''}
+    ${p.detalhe ? `<div class="detalhe">${esc(p.detalhe)}</div>` : ''}
+    ${coments.length ? `<div class="coments">${coments.map(c => `<div class="coment"><b>${esc(c.autor)}</b> ${esc(c.texto)}</div>`).join('')}</div>` : ''}
+    <div class="acoes">
+      <button class="acao" type="button" data-acao="respeito" data-id="${p.id}" aria-pressed="${dei}">${ICONE_RESPEITO}<span>Respeito</span><span class="num">${p.respeitos + (dei ? 1 : 0)}</span></button>
+      <button class="acao" type="button" data-acao="abrir" data-id="${p.id}" aria-pressed="${aberto}">${ICONE_COMENTAR}<span>Comentar</span><span class="num">${coments.length}</span></button>
+    </div>
+    ${aberto ? `<form class="form-coment" data-id="${p.id}">
+      <input id="coment-${p.id}" type="text" maxlength="140" placeholder="Escreva para ${esc(primeiroNome(a.nome))}" aria-label="Comentário para ${esc(a.nome)}" value="${esc(estado.rascunhos[p.id] || '')}">
+      <button type="submit">Enviar</button></form>` : ''}
+  </article>`;
+}
+
+function telaRanking() {
+  const m = METRICAS[estado.metrica];
+  let lista = ATLETAS.filter(a => a.categoria === estado.categoria);
+  if (estado.unidade !== 'Todas') lista = lista.filter(a => a.unidade === estado.unidade);
+  lista = classificar(lista, estado.metrica);
+  const opcoes = (itens, atual) => itens.map(i => `<option${i === atual ? ' selected' : ''}>${esc(i)}</option>`).join('');
+  return `
+  <h2>Ranking da temporada</h2>
+  <div class="abas" role="group" aria-label="O que o ranking mede">
+    ${Object.keys(METRICAS).map(k => `<button type="button" data-acao="metrica" data-v="${k}" aria-pressed="${k === estado.metrica}">${METRICAS[k].rotulo}</button>`).join('')}
+  </div>
+  <p class="explica">${m.explica}</p>
+  <div class="filtros">
+    <label><span class="rotulo">Categoria</span><select id="sel-categoria" data-campo="categoria">${opcoes(CATEGORIAS, estado.categoria)}</select></label>
+    <label><span class="rotulo">Unidade</span><select id="sel-unidade" data-campo="unidade">${opcoes(['Todas'].concat(UNIDADES), estado.unidade)}</select></label>
+  </div>
+  <div class="lista">
+    ${lista.map((a, i) => {
+      const txt = m.texto(a), ev = estado.metrica === 'evolucao' ? evolucaoMedia(a) : null;
+      const cor = ev == null ? '' : ev >= 0 ? ' sobe' : ' desce';
+      return `<div class="linha${a.eu ? ' eu' : ''}">
+        <div class="pos${i < 3 ? ' p' + (i + 1) : ''}">${i + 1}</div>${avatar(a)}
+        <div class="quem"><div class="nome">${esc(a.nome)}${a.eu ? ' (você)' : ''}</div><div class="sub">${esc(a.unidade)} · ${esc(m.sub(a))}</div></div>
+        <div class="valor"><div class="v${cor}">${esc(txt)}</div></div>
+      </div>`;
+    }).join('') || '<div class="linha"><div class="quem sub">Nenhum aluno desta categoria nesta unidade.</div></div>'}
+  </div>`;
+}
+
+function telaPerfil() {
+  const a = eu();
+  const pp = posicaoDe(a, 'pontos').pos, pf = posicaoDe(a, 'frequencia').pos, pe = posicaoDe(a, 'evolucao').pos;
+  const cal = a.dias.map((sem, s) => `<div class="sem">Sem ${s + 1}</div>` + sem.map((d, i) =>
+    `<div class="cel${d ? ' sim' : ''}${d === null ? ' futuro' : ''}${s === SEMANA_ATUAL && i === DIA_ATUAL ? ' hoje' : ''}" title="Semana ${s + 1}, ${DIAS[i]}: ${d === null ? 'ainda não chegou' : d ? 'treinou' : 'não treinou'}"></div>`).join('')).join('');
+  const linhasTeste = Object.keys(TESTES).map(k => {
+    const t = a.testes[k], e = evolucaoTeste(k, t), f = v => k === 'corrida' ? relogio(v) : String(v);
+    return `<tr><td>${TESTES[k].nome}${TESTES[k].un ? ' (' + TESTES[k].un + ')' : ''}</td><td class="num">${f(t.ini)}</td><td class="num">${t.fim == null ? '–' : f(t.fim)}</td>
+      <td class="num" style="color:${e == null ? 'var(--gray)' : e >= 0 ? 'var(--green)' : 'var(--red)'}">${e == null ? '–' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'}</td></tr>`;
+  }).join('');
+  const selos = [
+    ['Primeiro PR da temporada', a.prs >= 1], ['10 treinos no horário', a.pontuais >= 10], ['4 semanas seguidas', sequencia(a) >= 4],
+    ['3 semanas cheias', semanasCheias(a) >= 3], ['Refez os três testes', Object.values(a.testes).every(t => t.fim != null)], ['Temporada sem falhar semana', sequencia(a) >= 6],
+  ];
+  const e = evolucaoMedia(a);
+  return `
+  <section class="cartao">
+    <div class="perfil-topo">${avatar(a, true)}
+      <div><h2>${esc(a.nome)}</h2><div class="sub">${esc(a.unidade)} · ${esc(a.categoria)}</div></div>
+    </div>
+    <div class="tiles q4">
+      <div class="tile"><div class="v destaque">${pontos(a)}</div><div class="l">pontos</div></div>
+      <div class="tile"><div class="v">${checkins(a)}</div><div class="l">treinos</div></div>
+      <div class="tile"><div class="v">${sequencia(a)}</div><div class="l">sem. seguidas</div></div>
+      <div class="tile"><div class="v">${a.prs}</div><div class="l">PRs</div></div>
+    </div>
+    <p class="alvo">Na sua categoria: <strong>${pp}º</strong> em pontos, <strong>${pf}º</strong> em frequência, <strong>${pe}º</strong> em evolução.</p>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Presença na temporada</div>
+    <div class="calendario"><div></div>${DIAS.map(d => `<div class="dia">${d}</div>`).join('')}${cal}</div>
+    <div class="legenda"><span><i class="sim"></i>Treinou</span><span><i></i>Não treinou</span><span>${a.pontuais} de ${checkins(a)} no horário</span></div>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Testes da temporada</div>
+    <div class="tabela"><table><thead><tr><th>Teste</th><th>Sem 1</th><th>Sem 6</th><th>Evolução</th></tr></thead><tbody>${linhasTeste}</tbody></table></div>
+    <p class="alvo">Evolução média: <strong>${e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'}</strong></p>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Selos</div>
+    <div class="selos">${selos.map(([n, ok]) => `<span class="selo${ok ? '' : ' falta'}">${ok ? '' : 'Falta: '}${n}</span>`).join('')}</div>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Autoavaliação</div>
+    <p class="alvo">${estado.diarioFeito ? 'Hoje: ' + PERGUNTAS.map(q => `<strong>${q.curto} ${estado.diario[q.id]}/5</strong>`).join(', ') + '.' : 'Você ainda não respondeu hoje. As perguntas aparecem no feed depois do check-in.'}</p>
+    <p class="alvo">Respondeu em <strong>${a.diarios} de ${checkins(a)}</strong> treinos da temporada.</p>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Relógio e pulseira</div>
+    <p class="alvo">Em breve você conecta seu aparelho, e sono, recuperação e frequência cardíaca entram sozinhos ao lado dos treinos. Quem não tem aparelho continua respondendo as três perguntas.</p>
+    <div class="selos"><span class="selo falta">Garmin · em breve</span><span class="selo falta">Whoop · em breve</span><span class="selo falta">Apple Watch · em breve</span></div>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Conta</div>
+    <p class="alvo">Entrou como <strong>${esc(estado.email || '')}</strong>, o mesmo e-mail do aplicativo de check-in.</p>
+    <button class="btn2" type="button" data-acao="sair">Sair</button>
+  </section>
+  <section class="cartao">
+    <div class="rotulo">Como os pontos são contados</div>
+    <div class="regras">
+      <div><span>Cada treino com check-in</span><span>+${PONTOS.checkin}</span></div>
+      <div><span>Check-in no horário da aula</span><span>+${PONTOS.pontual}</span></div>
+      <div><span>Autoavaliação respondida no dia</span><span>+${PONTOS.diario}</span></div>
+      <div><span>Semana com ${TREINOS_SEMANA_CHEIA} treinos ou mais</span><span>+${PONTOS.semanaCheia}</span></div>
+      <div><span>PR validado pelo coach</span><span>+${PONTOS.pr}</span></div>
+      <div><span>Cada 1% de evolução nos testes</span><span>+${PONTOS.evolucao}</span></div>
+    </div>
+  </section>`;
+}
+
+function telaLogin() {
+  return `<form class="entrar" id="form-entrar">
+    <h2>Entre com o e-mail do aplicativo</h2>
+    <p class="explica">É o mesmo e-mail que você usa para fazer check-in. Por ele, seus treinos, pontos e testes aparecem aqui sem você digitar nada.</p>
+    <label><span class="rotulo">E-mail</span><input id="email-entrar" type="email" autocomplete="email" placeholder="voce@exemplo.com" required></label>
+    ${estado.erroLogin ? `<p class="erro">${esc(estado.erroLogin)}</p>` : ''}
+    <button class="btn" type="submit">Entrar</button>
+    <p class="sub">No protótipo, qualquer e-mail entra como o aluno de exemplo.</p>
+  </form>`;
+}
+const TELAS = { feed: telaFeed, ranking: telaRanking, perfil: telaPerfil };
+function desenhar() {
+  if (!TELAS[estado.aba]) estado.aba = 'feed';
+  document.querySelector('nav').hidden = !estado.email;
+  document.getElementById('tela').innerHTML = estado.email ? TELAS[estado.aba]() : telaLogin();
+  document.querySelectorAll('nav button').forEach(b => b.dataset.aba === estado.aba ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  guardar();
+}
+function irPara(aba) {
+  estado.aba = aba;
+  if (location.hash !== '#' + aba) { try { history.replaceState(null, '', '#' + aba); } catch (e) { location.hash = aba; } }
+  desenhar(); window.scrollTo(0, 0);
+}
+
+// ---------------------------------------------------------------------------
+// EVENTOS
+// ---------------------------------------------------------------------------
+document.addEventListener('click', ev => {
+  const aba = ev.target.closest('nav button'); if (aba) return irPara(aba.dataset.aba);
+  const b = ev.target.closest('[data-acao]'); if (!b) return;
+  const id = b.dataset.id;
+  switch (b.dataset.acao) {
+    case 'checkin': estado.checkin = true; aplicarCheckin(); break;
+    case 'filtro-feed': estado.soMinhaUnidade = b.dataset.v === '1'; break;
+    case 'respeito': estado.respeitos[id] = !estado.respeitos[id]; break;
+    case 'abrir': estado.aberto[id] = !estado.aberto[id]; break;
+    case 'metrica': estado.metrica = b.dataset.v; break;
+    case 'nota': estado.diario[b.dataset.q] = +b.dataset.v; break;
+    case 'salvar-diario': if (PERGUNTAS.every(q => estado.diario[q.id])) { estado.diarioFeito = true; aplicarCheckin(); } break;
+    case 'descartar-foto': estado.rascunhoFoto = null; estado.legenda = ''; break;
+    case 'sair': estado.email = null; estado.erroLogin = ''; estado.aba = 'feed'; break;
+  }
+  desenhar();
+  if (b.dataset.acao === 'abrir' && estado.aberto[id]) { const campo = document.getElementById('coment-' + id); if (campo) campo.focus(); }
+});
+// Reduz a foto antes de guardar: foto de celular tem varios MB, e o feed nao precisa disso.
+function reduzirFoto(arquivo) {
+  return new Promise((ok, falha) => {
+    const url = URL.createObjectURL(arquivo), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 720 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); falha(); };
+    img.src = url;
+  });
+}
+document.addEventListener('change', ev => {
+  if (ev.target.id === 'arquivo-foto') {
+    const arq = ev.target.files && ev.target.files[0]; if (!arq) return;
+    reduzirFoto(arq).then(d => { estado.rascunhoFoto = d; estado.erroFoto = ''; desenhar(); })
+      .catch(() => { estado.erroFoto = 'Não consegui abrir essa imagem. Tente uma foto em JPG ou PNG.'; desenhar(); });
+    return;
+  }
+  const campo = ev.target.dataset.campo; if (!campo) return;
+  estado[campo] = ev.target.value; desenhar();
+});
+document.addEventListener('input', ev => {
+  if (ev.target.id === 'legenda-foto') { estado.legenda = ev.target.value; return; }
+  const f = ev.target.closest('.form-coment'); if (f) { estado.rascunhos[f.dataset.id] = ev.target.value; guardar(); }
+});
+document.addEventListener('submit', ev => {
+  if (ev.target.id === 'form-entrar') {
+    ev.preventDefault();
+    const email = document.getElementById('email-entrar').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { estado.erroLogin = 'Digite o e-mail completo, como voce@exemplo.com.'; return desenhar(); }
+    estado.email = email; estado.erroLogin = ''; return desenhar();
+  }
+  if (ev.target.id === 'form-foto') {
+    ev.preventDefault(); if (!estado.rascunhoFoto) return;
+    estado.meusPosts.unshift({ id: 'f' + Date.now(), img: estado.rascunhoFoto, legenda: estado.legenda.trim(), quando: 'agora' });
+    estado.meusPosts = estado.meusPosts.slice(0, 6); // o navegador guarda pouco; no app de verdade a foto vai para o servidor
+    estado.rascunhoFoto = null; estado.legenda = ''; return desenhar();
+  }
+  const f = ev.target.closest('.form-coment'); if (!f) return;
+  ev.preventDefault();
+  const id = f.dataset.id, texto = (estado.rascunhos[id] || '').trim(); if (!texto) return;
+  (estado.comentarios[id] = estado.comentarios[id] || []).push({ autor: eu().nome, texto });
+  estado.rascunhos[id] = ''; desenhar();
+});
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TELAS[h] && h !== estado.aba) { estado.aba = h; desenhar(); } });
+
+// ---------------------------------------------------------------------------
+// PARTIDA: recupera o que o aluno ja tinha feito (republicacao da pagina ou visita anterior)
+// ---------------------------------------------------------------------------
+function iniciar(salvo) {
+  let guardado = salvo && Object.keys(salvo).length ? salvo : null;
+  if (!guardado) { try { guardado = JSON.parse(localStorage.getItem('bsclub-estado') || 'null'); } catch (e) { guardado = null; } }
+  if (guardado && typeof guardado === 'object') estado = Object.assign(estado, guardado);
+  const h = location.hash.slice(1); if (TELAS[h]) estado.aba = h;
+  aplicarCheckin();
+  desenhar();
+}
+const quente = window.claude && window.claude.hot;
+if (quente && quente.snapshot) quente.snapshot(() => estado);
+if (quente && quente.ready) quente.ready(iniciar); else iniciar(quente && quente.data || {});
+</script>
+</body>
+</html>
