@@ -51,7 +51,7 @@ h2{font-family:var(--display);font-weight:400;font-size:1.5rem;letter-spacing:0.
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums;}
 
 nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;z-index:20;background:var(--surface);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom);}
-nav button{flex:1;background:none;border:0;border-top:2px solid transparent;padding:12px 4px 11px;font-family:var(--display);font-size:1.05rem;letter-spacing:0.12em;color:var(--gray);}
+nav button{flex:1;background:none;border:0;border-top:2px solid transparent;padding:12px 2px 11px;font-family:var(--display);font-size:1rem;letter-spacing:0.08em;color:var(--gray);}
 nav button[aria-current="page"]{color:var(--gold);border-top-color:var(--gold);}
 
 /* resumo do aluno no topo do feed */
@@ -168,6 +168,19 @@ tr:last-child td{border-bottom:0;}
 .entrar label{display:flex;flex-direction:column;gap:6px;}
 .erro{color:var(--red);font-size:0.82rem;}
 nav[hidden]{display:none;}
+.aviso strong{color:var(--white);font-weight:600;}
+.aviso{font-size:0.8rem;color:var(--gray);border-left:2px solid var(--gold);padding:2px 0 2px 10px;}
+.conv-topo{display:flex;align-items:center;gap:10px;}
+.conv-topo .quem{flex:1;min-width:0;}
+.mini{background:transparent;border:1px solid var(--border-soft);color:var(--gray);padding:7px 10px;font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;white-space:nowrap;}
+.mini.perigo{border-color:rgba(224,82,82,0.5);color:var(--red);}
+.baloes{display:flex;flex-direction:column;gap:8px;}
+.balao{max-width:82%;padding:9px 12px;font-size:0.9rem;background:var(--surface2);align-self:flex-start;overflow-wrap:anywhere;}
+.balao.eu{align-self:flex-end;background:var(--gold);color:var(--black);}
+.linha button.quem{background:none;border:0;text-align:left;}
+.selo-num{font-family:var(--mono);font-size:0.72rem;color:var(--black);background:var(--gold);padding:1px 6px;margin-left:6px;}
+.denuncia{border:1px solid rgba(224,82,82,0.5);padding:12px;display:flex;flex-direction:column;gap:10px;}
+.denuncia select{width:100%;}
 @media (max-width:380px){.tiles.q4{grid-template-columns:repeat(2,1fr);}}
 @media (prefers-reduced-motion:no-preference){.post,.linha{transition:background .2s;}}
 </style>
@@ -178,12 +191,13 @@ nav[hidden]{display:none;}
     <div class="logo"><b>BLACKSHEEP</b> CLUB</div>
     <div class="temporada"><strong>Temporada 1</strong><br>Semana 6 de 6</div>
   </header>
-  <div class="demo">Protótipo. Todos os nomes e números são fictícios.</div>
+  <div class="demo">Protótipo. Os alunos e os números são fictícios.</div>
   <main id="tela"></main>
   <nav aria-label="Seções">
     <button type="button" data-aba="feed">Feed</button>
     <button type="button" data-aba="ranking">Ranking</button>
-    <button type="button" data-aba="perfil">Meu perfil</button>
+    <button type="button" data-aba="mensagens">Mensagens</button>
+    <button type="button" data-aba="perfil">Perfil</button>
   </nav>
 </div>
 
@@ -259,6 +273,7 @@ function gerarAtletas() {
       dias,
       pontuais: Math.round(total * (eu ? 0.8 : entre(0.45, 0.98))),
       prs: inteiro(0, 4),
+      menor: !eu && i % 13 === 5, // aluno menor de idade: sem mensagem privada, nos dois sentidos
       diarios: Math.round(total * (eu ? 0.6 : entre(0.15, 0.9))), // dias em que respondeu a autoavaliacao
       testes: {
         burpees: teste(inteiro(38, 92), fezReteste),
@@ -357,9 +372,37 @@ const FEED = gerarFeed(ATLETAS);
 const eu = () => ATLETAS[EU];
 
 // ---------------------------------------------------------------------------
+// FILTRO DE TEXTO (comentario, legenda e mensagem privada)
+// Segura o obvio: ofensa, termo sexual, link e telefone. Nao segura insistencia
+// educada, por isso a protecao de verdade e pedido + bloquear + denunciar.
+// ---------------------------------------------------------------------------
+const TERMOS_BLOQUEADOS = ['idiota', 'bur[oa]s?\\b', 'otari[oa]', 'babaca', 'imbecil', 'vagabund', 'gostos[oa]', 'put[ao]', 'pora\\b', 'caralh', 'merda', 'fdp', 'viad', 'piranha', 'safad', 'nudes?'];
+const REGEX_TERMOS = new RegExp('\\b(' + TERMOS_BLOQUEADOS.join('|') + ')');
+// Os termos da lista ja estao sem letra dobrada (burro -> buro), porque o texto chega assim depois de normalizado.
+function normalizar(t) { // tira acento, troca numero por letra (1d10t4) e junta letra repetida (burrrro -> buro)
+  return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/0/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e')
+    .replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/(.)\1+/g, '$1');
+}
+function motivoBloqueio(t) {
+  if (/(https?:\/\/|www\.|\.com\b|\.br\b)/i.test(t)) return 'Não enviado: links não são permitidos aqui.';
+  if (/(\(?\d{2}\)?[\s-]?)?9?\d{4}[\s-]?\d{4}/.test(t)) return 'Não enviado: não é permitido mandar telefone.';
+  if (REGEX_TERMOS.test(normalizar(t))) return 'Não enviado: o texto tem um termo bloqueado.';
+  return null;
+}
+const RESPONSAVEL = 'Fernando Rebane'; // quem recebe toda denuncia; depois entra um responsavel por unidade
+const MOTIVOS_DENUNCIA = ['Insistência ou assédio', 'Ofensa', 'Conteúdo sexual', 'Venda ou spam', 'Outro motivo'];
+
+// ---------------------------------------------------------------------------
 // ESTADO (o que o aluno mexe na tela)
 // ---------------------------------------------------------------------------
-let estado = { diario: {}, diarioFeito: false, email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
+let estado = {
+  // conversas: 'recebido' = pediram para falar comigo; 'enviado' = eu pedi e espero; 'aceita'; 'recusada'
+  conversas: {
+    7: { status: 'recebido', msgs: [{ de: 'ele', texto: 'Oi, Caio! Vi que você também treina às 6h em Moema. Vamos fazer o reteste de burpees juntos no sábado?' }] },
+    12: { status: 'aceita', msgs: [{ de: 'ele', texto: 'Fechou o WOD em quanto hoje?' }, { de: 'eu', texto: '14:50. E você?' }, { de: 'ele', texto: '15:12. Semana que vem eu te passo.' }] },
+  },
+  bloqueados: {}, denuncias: [], conversaAberta: null, denunciando: false, rascunhoMsg: '', erroMsg: '', erroComent: {},
+  diario: {}, diarioFeito: false, email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
   soMinhaUnidade: false, metrica: 'pontos', categoria: 'Intermediário', unidade: 'Todas' };
 
 function aplicarCheckin() { // o check-in de hoje entra nos dados, e o ranking se refaz sozinho
@@ -451,7 +494,9 @@ function cartaoPost(p) {
     <div class="acoes">
       <button class="acao" type="button" data-acao="respeito" data-id="${p.id}" aria-pressed="${dei}">${ICONE_RESPEITO}<span>Respeito</span><span class="num">${p.respeitos + (dei ? 1 : 0)}</span></button>
       <button class="acao" type="button" data-acao="abrir" data-id="${p.id}" aria-pressed="${aberto}">${ICONE_COMENTAR}<span>Comentar</span><span class="num">${coments.length}</span></button>
+      ${!a.eu && !a.menor && !estado.bloqueados[a.id] ? `<button class="acao" type="button" data-acao="abrir-conversa" data-id="${a.id}"><span>Mensagem</span></button>` : ''}
     </div>
+    ${estado.erroComent[p.id] ? `<p class="erro">${esc(estado.erroComent[p.id])}</p>` : ''}
     ${aberto ? `<form class="form-coment" data-id="${p.id}">
       <input id="coment-${p.id}" type="text" maxlength="140" placeholder="Escreva para ${esc(primeiroNome(a.nome))}" aria-label="Comentário para ${esc(a.nome)}" value="${esc(estado.rascunhos[p.id] || '')}">
       <button type="submit">Enviar</button></form>` : ''}
@@ -557,6 +602,66 @@ function telaPerfil() {
   </section>`;
 }
 
+function linhaConversa(id, sub) {
+  const a = ATLETAS[id];
+  return `<div class="linha">${avatar(a)}<button type="button" class="quem" data-acao="abrir-conversa" data-id="${id}">
+    <div class="nome">${esc(a.nome)}</div><div class="sub">${esc(sub)}</div></button></div>`;
+}
+function telaMensagens() {
+  if (estado.conversaAberta != null && ATLETAS[estado.conversaAberta]) return telaConversa(estado.conversaAberta);
+  const ids = Object.keys(estado.conversas).filter(id => !estado.bloqueados[id]);
+  const pedidos = ids.filter(id => estado.conversas[id].status === 'recebido');
+  const ativas = ids.filter(id => ['aceita', 'enviado'].includes(estado.conversas[id].status));
+  const bloq = Object.keys(estado.bloqueados);
+  const ultima = id => { const m = estado.conversas[id].msgs; return m.length ? m[m.length - 1].texto : ''; };
+  return `
+  <h2>Mensagens</h2>
+  <p class="aviso">Toda conversa começa com um pedido, e você pode bloquear ou denunciar qualquer pessoa. Qualquer insulto, assédio ou abuso denunciado chega diretamente ao responsável, <strong>${RESPONSAVEL}</strong>, que fica ciente do que aconteceu e lê a conversa denunciada.</p>
+  <div class="rotulo">Pedidos para conversar${pedidos.length ? `<span class="selo-num">${pedidos.length}</span>` : ''}</div>
+  <div class="lista">${pedidos.map(id => linhaConversa(id, ultima(id))).join('') || '<div class="linha"><div class="quem sub">Nenhum pedido esperando.</div></div>'}</div>
+  <div class="rotulo">Conversas</div>
+  <div class="lista">${ativas.map(id => linhaConversa(id, (estado.conversas[id].status === 'enviado' ? 'Pedido enviado · ' : '') + ultima(id))).join('') || '<div class="linha"><div class="quem sub">Para começar uma conversa, toque em Mensagem num treino do feed.</div></div>'}</div>
+  ${bloq.length ? `<div class="rotulo">Bloqueados</div><div class="lista">${bloq.map(id => `<div class="linha">${avatar(ATLETAS[id])}
+    <div class="quem"><div class="nome">${esc(ATLETAS[id].nome)}</div><div class="sub">Não consegue te escrever</div></div>
+    <button class="mini" type="button" data-acao="desbloquear" data-id="${id}">Desbloquear</button></div>`).join('')}</div>` : ''}
+  ${estado.denuncias.length ? `<section class="cartao"><div class="rotulo">O que chega para ${RESPONSAVEL}</div>
+    <p class="aviso">No app de verdade, cada denúncia abaixo vai na hora por e-mail e WhatsApp. No protótipo nada é enviado.</p>
+    ${estado.denuncias.map(d => `<div class="denuncia"><div><strong>${esc(eu().nome)}</strong> denunciou <strong>${esc(ATLETAS[d.quem].nome)}</strong> (${esc(ATLETAS[d.quem].unidade)})</div>
+      <div class="sub">Motivo: ${esc(d.motivo)} · ${esc(d.quando)}</div>
+      <div class="baloes">${d.trecho.map(m => `<div class="balao">${esc(m.de === 'eu' ? eu().nome : ATLETAS[d.quem].nome)}: ${esc(m.texto)}</div>`).join('') || '<div class="sub">Sem mensagens trocadas.</div>'}</div></div>`).join('')}
+  </section>` : ''}`;
+}
+function telaConversa(id) {
+  const a = ATLETAS[id], c = estado.conversas[id] || { status: 'nova', msgs: [] };
+  const bloqueado = !!estado.bloqueados[id], nome = esc(primeiroNome(a.nome));
+  let rodape;
+  if (bloqueado) rodape = `<p class="aviso">Você bloqueou ${nome}. Essa pessoa não consegue mais te escrever e não é avisada do bloqueio.</p>
+    <button class="btn2" type="button" data-acao="desbloquear" data-id="${id}">Desbloquear</button>`;
+  else if (a.menor) rodape = `<p class="aviso">${nome} é menor de idade. Mensagem privada fica desligada para esse perfil.</p>`;
+  else if (c.status === 'recebido') rodape = `<p class="aviso">${nome} pediu para conversar. Só depois de aceitar essa pessoa pode escrever de novo.</p>
+    <div class="linha2"><button class="btn2" type="button" data-acao="recusar" data-id="${id}">Recusar</button><button class="btn" type="button" data-acao="aceitar" data-id="${id}">Aceitar</button></div>`;
+  else if (c.status === 'enviado') rodape = `<p class="aviso">Pedido enviado. ${nome} precisa aceitar antes de você escrever de novo.</p>
+    <button class="mini" type="button" data-acao="simular-aceite" data-id="${id}">Protótipo: simular que ${nome} aceitou</button>`;
+  else if (c.status === 'recusada') rodape = `<p class="aviso">Você recusou esse pedido.</p>`;
+  else rodape = `${c.status === 'nova' ? `<p class="aviso">A primeira mensagem vai como pedido. ${nome} decide se aceita a conversa.</p>` : ''}
+    <form class="form-coment" id="form-msg" data-id="${id}">
+      <input id="campo-msg" type="text" maxlength="280" placeholder="Escreva para ${nome}" aria-label="Mensagem para ${esc(a.nome)}" value="${esc(estado.rascunhoMsg)}">
+      <button type="submit">Enviar</button></form>
+    ${estado.erroMsg ? `<p class="erro">${esc(estado.erroMsg)}</p>` : ''}`;
+  return `
+  <div class="conv-topo"><button class="mini" type="button" data-acao="voltar-msgs">Voltar</button>${avatar(a)}
+    <div class="quem"><div class="nome">${esc(a.nome)}</div><div class="sub">${esc(a.unidade)} · ${esc(a.categoria)}</div></div></div>
+  ${bloqueado ? '' : `<div class="linha2"><button class="mini" type="button" data-acao="bloquear" data-id="${id}">Bloquear</button>
+    <button class="mini perigo" type="button" data-acao="denunciar">Denunciar</button></div>`}
+  ${estado.denunciando ? `<form class="denuncia" id="form-denuncia" data-id="${id}">
+    <label class="pergunta"><span class="rotulo">Por que você está denunciando?</span>
+      <select id="motivo-denuncia">${MOTIVOS_DENUNCIA.map(m => `<option>${m}</option>`).join('')}</select></label>
+    <p class="sub">A denúncia e a conversa chegam diretamente ao responsável, ${RESPONSAVEL}. ${nome} fica bloqueado para você.</p>
+    <div class="linha2"><button class="btn2" type="button" data-acao="cancelar-denuncia">Cancelar</button><button class="btn" type="submit">Enviar denúncia</button></div>
+  </form>` : ''}
+  <div class="baloes">${c.msgs.map(m => `<div class="balao${m.de === 'eu' ? ' eu' : ''}">${esc(m.texto)}</div>`).join('') || '<p class="sub">Nenhuma mensagem ainda.</p>'}</div>
+  ${rodape}`;
+}
 function telaLogin() {
   return `<form class="entrar" id="form-entrar">
     <h2>Entre com o e-mail do aplicativo</h2>
@@ -567,7 +672,7 @@ function telaLogin() {
     <p class="sub">No protótipo, qualquer e-mail entra como o aluno de exemplo.</p>
   </form>`;
 }
-const TELAS = { feed: telaFeed, ranking: telaRanking, perfil: telaPerfil };
+const TELAS = { feed: telaFeed, ranking: telaRanking, mensagens: telaMensagens, perfil: telaPerfil };
 function desenhar() {
   if (!TELAS[estado.aba]) estado.aba = 'feed';
   document.querySelector('nav').hidden = !estado.email;
@@ -576,7 +681,7 @@ function desenhar() {
   guardar();
 }
 function irPara(aba) {
-  estado.aba = aba;
+  estado.aba = aba; estado.conversaAberta = null; estado.denunciando = false; estado.erroMsg = '';
   if (location.hash !== '#' + aba) { try { history.replaceState(null, '', '#' + aba); } catch (e) { location.hash = aba; } }
   desenhar(); window.scrollTo(0, 0);
 }
@@ -594,6 +699,16 @@ document.addEventListener('click', ev => {
     case 'respeito': estado.respeitos[id] = !estado.respeitos[id]; break;
     case 'abrir': estado.aberto[id] = !estado.aberto[id]; break;
     case 'metrica': estado.metrica = b.dataset.v; break;
+    case 'abrir-conversa': estado.conversaAberta = +id; estado.denunciando = false; estado.erroMsg = ''; estado.rascunhoMsg = ''; estado.aba = 'mensagens';
+      try { history.replaceState(null, '', '#mensagens'); } catch (e) { /* sem historico: segue */ } window.scrollTo(0, 0); break;
+    case 'voltar-msgs': estado.conversaAberta = null; estado.denunciando = false; break;
+    case 'aceitar': estado.conversas[id].status = 'aceita'; break;
+    case 'recusar': estado.conversas[id].status = 'recusada'; estado.conversaAberta = null; break;
+    case 'simular-aceite': estado.conversas[id].status = 'aceita'; estado.conversas[id].msgs.push({ de: 'ele', texto: 'Aceito! Bora.' }); break;
+    case 'bloquear': estado.bloqueados[id] = true; estado.denunciando = false; break;
+    case 'desbloquear': delete estado.bloqueados[id]; break;
+    case 'denunciar': estado.denunciando = true; break;
+    case 'cancelar-denuncia': estado.denunciando = false; break;
     case 'nota': estado.diario[b.dataset.q] = +b.dataset.v; break;
     case 'salvar-diario': if (PERGUNTAS.every(q => estado.diario[q.id])) { estado.diarioFeito = true; aplicarCheckin(); } break;
     case 'descartar-foto': estado.rascunhoFoto = null; estado.legenda = ''; break;
@@ -628,6 +743,7 @@ document.addEventListener('change', ev => {
 });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'legenda-foto') { estado.legenda = ev.target.value; return; }
+  if (ev.target.id === 'campo-msg') { estado.rascunhoMsg = ev.target.value; return; }
   const f = ev.target.closest('.form-coment'); if (f) { estado.rascunhos[f.dataset.id] = ev.target.value; guardar(); }
 });
 document.addEventListener('submit', ev => {
@@ -639,13 +755,35 @@ document.addEventListener('submit', ev => {
   }
   if (ev.target.id === 'form-foto') {
     ev.preventDefault(); if (!estado.rascunhoFoto) return;
+    const barrada = motivoBloqueio(estado.legenda); if (barrada) { estado.erroFoto = barrada; return desenhar(); }
+    estado.erroFoto = '';
     estado.meusPosts.unshift({ id: 'f' + Date.now(), img: estado.rascunhoFoto, legenda: estado.legenda.trim(), quando: 'agora' });
     estado.meusPosts = estado.meusPosts.slice(0, 6); // o navegador guarda pouco; no app de verdade a foto vai para o servidor
     estado.rascunhoFoto = null; estado.legenda = ''; return desenhar();
   }
+  if (ev.target.id === 'form-msg') {
+    ev.preventDefault();
+    const id = ev.target.dataset.id, texto = estado.rascunhoMsg.trim(); if (!texto) return;
+    estado.erroMsg = motivoBloqueio(texto) || '';
+    if (!estado.erroMsg) {
+      const c = estado.conversas[id] = estado.conversas[id] || { status: 'nova', msgs: [] };
+      c.msgs.push({ de: 'eu', texto }); if (c.status === 'nova') c.status = 'enviado';
+      estado.rascunhoMsg = '';
+    }
+    desenhar(); const campo = document.getElementById('campo-msg'); if (campo) campo.focus();
+    return;
+  }
+  if (ev.target.id === 'form-denuncia') {
+    ev.preventDefault();
+    const id = ev.target.dataset.id, c = estado.conversas[id];
+    estado.denuncias.unshift({ quem: +id, motivo: document.getElementById('motivo-denuncia').value, quando: 'agora', trecho: c ? c.msgs.slice(-4) : [] });
+    estado.bloqueados[id] = true; estado.denunciando = false; estado.conversaAberta = null;
+    return desenhar();
+  }
   const f = ev.target.closest('.form-coment'); if (!f) return;
   ev.preventDefault();
   const id = f.dataset.id, texto = (estado.rascunhos[id] || '').trim(); if (!texto) return;
+  estado.erroComent[id] = motivoBloqueio(texto) || ''; if (estado.erroComent[id]) return desenhar();
   (estado.comentarios[id] = estado.comentarios[id] || []).push({ autor: eu().nome, texto });
   estado.rascunhos[id] = ''; desenhar();
 });
