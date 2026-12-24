@@ -657,17 +657,10 @@ body.restrito .so-dono { display: none !important; }
     </div>
     <div id="vdPresasWrap" style="display:none">
       <div class="section-title" style="color:#E05252">O ALUNO PAGOU E ESTA SEM PLANO NO MILLBODY</div>
-      <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">
-        A venda foi lancada no app e o comprovante esta ai, mas o plano nao entrou no Millbody. Quase sempre
-        e porque a busca da API so enxerga quem ja tem plano ativo: aluno novo, ou renovacao feita depois do
-        plano vencer, some da busca. Abra o aluno no painel do Millbody, lance o plano na mao e clique JA LANCEI.
-        Drop-in avulso nao aparece aqui, que esse nao tem plano no Millbody mesmo.
-      </div>
+      <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O robo nao achou o aluno no Millbody. Assim que a recepcao cadastrar com o mesmo email, o plano sobe sozinho.</div>
       <div id="vdPresas"></div>
     </div>
     <div id="vdMbAvisosWrap" style="display:none">
-      <div class="section-title">AVISOS DO MILLBODY</div>
-      <div style="color:var(--gray);font-size:0.82rem;margin-bottom:0.8rem">O que mexeu no Millbody sem passar pelo app de vendas. Renovacao de recorrente, Gympass e TotalPass nao entram aqui.</div>
       <div id="vdMbAvisos"></div>
     </div>
     <div id="vdPixBox" style="display:none">
@@ -2340,6 +2333,8 @@ async function presaResolvida(id) {
 
 // ── Avisos do Millbody: plano lancado na mao, apagado ou cancelado (millbody_eventos) ──
 let vdMbEventos = [];
+let vdMbAberto = false;   // a lista comeca fechada: uma linha so na tela (Fernando, 24/12)
+function mbAvisosAbrir() { vdMbAberto = !vdMbAberto; renderMbAvisos(); }
 const VD_MB_EV = {
   na_mao:    ['LANCADO NA MAO', '#E0A852', 'Apareceu no Millbody sem venda no app de vendas'],
   apagado:   ['PLANO APAGADO', '#E05252', 'Saiu do historico do aluno — o aluno ficou sem o plano'],
@@ -2357,11 +2352,18 @@ function renderMbAvisos() {
   wrap.style.display = '';
   // um JA VI TUDO no topo: fechar 30 avisos de um em um nao era trabalho de ninguem (22/12)
   const tudo = vdMbEventos.reduce((a2, e) => a2.concat(e.ids || [e.id]), []);
-  document.getElementById('vdMbAvisos').innerHTML = (vdMbEventos.length > 1
-    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.6rem">
-        <span style="color:var(--gray);font-size:0.85rem">${fmtNum(vdMbEventos.length)} ${vdMbEventos.length === 1 ? 'mexida' : 'mexidas'} no Millbody fora do app</span>
-        <button class="btn-update" onclick="mbAvisoVisto(${JSON.stringify(tudo).replace(/"/g, '&quot;')})">JA VI TUDO</button></div>`
-    : '') + vdMbEventos.map(e => {
+  const naMao = vdMbEventos.filter(e => e.tipo === 'na_mao');
+  const outros = vdMbEventos.length - naMao.length;
+  const resumo = [
+    naMao.length ? `${fmtNum(naMao.length)} ${naMao.length === 1 ? 'plano lancado' : 'planos lancados'} direto no Millbody, sem venda no app · ${fmtMoeda(naMao.reduce((a2, e) => a2 + Number(e.valor || 0), 0))}` : '',
+    outros ? `${fmtNum(outros)} ${outros === 1 ? 'plano pago que foi cancelado ou apagado' : 'planos pagos que foram cancelados ou apagados'}` : '',
+  ].filter(Boolean).join(' · ');
+  document.getElementById('vdMbAvisos').innerHTML =
+    `<div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin:0.8rem 0">
+        <span style="color:var(--gray);font-size:0.85rem;flex:1;min-width:220px">${resumo}</span>
+        <button class="btn-update" onclick="mbAvisosAbrir()">${vdMbAberto ? 'FECHAR' : 'VER'}</button>
+        ${vdMbAberto && vdMbEventos.length > 1 ? `<button class="btn-update" onclick="mbAvisoVisto(${JSON.stringify(tudo).replace(/"/g, '&quot;')})">JA VI TUDO</button>` : ''}</div>`
+    + (!vdMbAberto ? '' : vdMbEventos.map(e => {
     const [txt, cor, dica] = VD_MB_EV[e.tipo] || [e.tipo, 'var(--gray)', ''];
     const quando = e.em ? new Date(e.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
     const det = [
@@ -2384,7 +2386,7 @@ function renderMbAvisos() {
       </div>
       <button class="btn-update" onclick="mbAvisoVisto(${JSON.stringify(e.ids || [e.id]).replace(/"/g, '&quot;')})">JA VI</button>
     </div>`;
-  }).join('');
+  }).join(''));
 }
 async function mbAvisoVisto(ids) {
   const lista = Array.isArray(ids) ? ids : [ids];
@@ -2707,7 +2709,7 @@ function renderListaVendas() {
   if (!lista.length) { document.getElementById('vdListaWrap').innerHTML = `<div class="empty-state">${vendasMes.length ? 'Nenhuma venda com esses filtros' : 'Nenhuma venda lancada neste mes'}</div>`; return; }
   let h = '<table><thead><tr><th>Data</th><th>Unidade</th><th>Aluno</th><th>Plano</th><th>Pagamento</th><th>Valor</th><th>Funcionario</th><th>Status</th><th></th></tr></thead><tbody>';
   lista.forEach(v => {
-    const nota = [...(v.divergencias || []), v.observacao ? 'Obs: ' + v.observacao : '', v.valor_original ? `Corrigido (lançado ${fmtMoeda(v.valor_original)})` : ''].filter(Boolean).join(' | ');
+    const nota = [...(v.divergencias || []), ...(v.resolvido_auto || []), v.observacao ? 'Obs: ' + v.observacao : '', v.valor_original ? `Corrigido (lançado ${fmtMoeda(v.valor_original)})` : ''].filter(Boolean).join(' | ');
     h += `<tr>
       <td class="mono">${(v.data || '').split('-').reverse().slice(0, 2).join('/')}</td>
       <td>${vdEsc(v.unidade)}</td><td>${vdEsc(v.aluno || '—')}${v.aluno_email ? `<div style="font-size:0.72rem;color:var(--gray)">${vdEsc(v.aluno_email)}</div>` : ''}${vdMbTag(v)}</td><td>${vdEsc(vdPlanoNome(v))}${v.plano && vdPlanoNome(v) !== v.plano ? `<div style="font-size:0.72rem;color:var(--gray)">digitado: ${vdEsc(v.plano)}</div>` : ''}</td>
