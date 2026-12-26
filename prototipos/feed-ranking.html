@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução e calorias da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), cabecalho fixo em cima, tres abas fixas embaixo.
@@ -107,8 +107,8 @@ select{background:var(--surface2);border:1px solid var(--border-soft);padding:8p
 .form-coment button{background:var(--surface3);border:1px solid var(--border-soft);padding:9px 12px;font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;}
 
 /* ranking */
-.abas{display:grid;grid-template-columns:repeat(4,auto);border:1px solid var(--border-soft);}
-.abas button{background:none;border:0;padding:10px 2px;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;color:var(--gray);}
+.abas{display:grid;grid-template-columns:repeat(5,auto);border:1px solid var(--border-soft);}
+.abas button{background:none;border:0;padding:10px 1px;font-size:0.68rem;letter-spacing:0.02em;text-transform:uppercase;color:var(--gray);}
 .abas button[aria-pressed="true"]{background:var(--gold);color:var(--sobre-acento);font-weight:700;}
 .explica{font-size:0.82rem;color:var(--gray);}
 .lista{display:flex;flex-direction:column;border:1px solid var(--border-soft);}
@@ -171,6 +171,15 @@ tr:last-child td{border-bottom:0;}
 .entrar label{display:flex;flex-direction:column;gap:6px;}
 .erro{color:var(--red);font-size:0.82rem;}
 nav[hidden]{display:none;}
+/* desafio da semana */
+.passos{display:flex;flex-direction:column;gap:6px;font-size:0.88rem;}
+.passos div{display:flex;align-items:center;gap:9px;}
+.passos i{width:16px;height:16px;border:1.5px solid var(--tinta);flex:none;}
+.passos .ok i{background:var(--gold);box-shadow:inset 0 0 0 2.5px var(--surface);}
+.disputa{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center;font-size:0.86rem;}
+.disputa .minha{font-weight:700;}
+.linha.espera{background:var(--surface2);}
+.wod{border-left:4px solid var(--gold);padding-left:12px;font-weight:600;font-size:1.02rem;line-height:1.6;}
 /* medalhas */
 .medalhas{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px;}
 .med{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0;}
@@ -291,6 +300,15 @@ const PESO_DISCIPLINA = 0.7; // na nota geral do card; o resto e resultado
 // Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
 const PONTOS = { checkin: 10, pontual: 2, diario: 3, semanaCheia: 20, pr: 5, evolucao: 2 };
 const TREINOS_SEMANA_CHEIA = 3;
+// Desafio da semana: um WOD so, igual nas seis unidades, que todos fazem na sua escala.
+// O resultado so vale para quem treinou DESAFIO_DIAS na semana: a disciplina e o ingresso.
+const DESAFIO_DIAS = 3;
+const DESAFIO = { nome: 'AMRAP de 12 minutos', un: 'reps', min: 1, max: 500, wod: ['12 deadlifts', '9 burpees sobre a barra', '6 hang power cleans'],
+  cargas: { 'RX': '70 kg homens / 47,5 kg mulheres', 'Intermediário': '50 kg homens / 35 kg mulheres', 'Iniciante': '30 kg homens / 20 kg mulheres' }, proximo: 'WOD com remo e wall ball' };
+const diasSemana = a => a.dias[SEMANA_ATUAL].filter(Boolean).length;
+const resultadoDesafio = a => a.eu ? estado.desafio : a.desafio;
+const escalaDesafio = a => a.eu ? estado.desafioEscala : a.nivel;
+const valeDesafio = a => resultadoDesafio(a) != null && diasSemana(a) >= DESAFIO_DIAS;
 // Calorias ativas: so contam com foto do relogio, uma por dia, dentro de um limite plausivel para um treino.
 const METAS_KCAL = [1000, 1500, 2000, 2500, 3000];
 const KCAL_MIN = 50, KCAL_MAX = 1500;
@@ -411,6 +429,11 @@ const milhar = n => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 function kcalSemana(a) { return a.eu ? (estado.calorias.length ? estado.calorias.reduce((t, c) => t + c.kcal, 0) : null) : a.kcalSemana; }
 function metaKcal(a) { return a.eu ? estado.metaKcal : a.metaKcal; }
 const METRICAS = {
+  // quem faz RX fica na frente das outras escalas, como no Open
+  desafio: { rotulo: 'Desafio', vale: a => valeDesafio(a), aparece: a => resultadoDesafio(a) != null,
+    valor: a => NIVEIS_TREINO.indexOf(escalaDesafio(a)) * 1000 + resultadoDesafio(a) - (valeDesafio(a) ? 0 : 10000), texto: a => resultadoDesafio(a) + ' ' + DESAFIO.un,
+    sub: a => { const f = DESAFIO_DIAS - diasSemana(a); return escalaDesafio(a) + ' · ' + (f > 0 ? (f === 1 ? 'falta 1 treino' : 'faltam ' + f + ' treinos') + ' para valer' : diasSemana(a) + ' treinos na semana'); },
+    explica: 'Um WOD igual nas seis unidades. RX fica na frente das outras escalas. Só vale para quem treinou ' + DESAFIO_DIAS + ' dias na semana. Fecha domingo.' },
   pontos: { rotulo: 'Pontos', valor: pontos, texto: a => pontos(a) + ' pts', sub: a => checkins(a) + ' treinos · ' + a.prs + ' PRs',
     explica: 'Disciplina vale mais que resultado: um dia de treino vale o dobro de um PR.' },
   frequencia: { rotulo: 'Frequência', valor: checkins, texto: a => checkins(a) + ' treinos', sub: a => a.pontuais + ' no horário · ' + sequencia(a) + ' sem. seguidas',
@@ -464,13 +487,13 @@ function notasDe(a) {
 // resultado. Nenhuma premia treinar todo dia: descanso faz parte do treino.
 // ---------------------------------------------------------------------------
 const NIVEIS = ['', 'bronze', 'prata', 'ouro'];
-const DESAFIO_DIAS = 4;
 function respeitosDados(a) { // conta colegas diferentes, para nao valer curtir o mesmo dez vezes
   if (!a.eu) return a.respeitou;
   return a.respeitou + new Set(FEED.filter(p => estado.respeitos[p.id]).map(p => p.autor)).size;
 }
 const MEDALHAS = [
-  { id: 'desafio', grupo: 'Desafio da semana', nome: DESAFIO_DIAS + ' dias na semana', niveis: [DESAFIO_DIAS], un: ['treino', 'treinos'], valor: a => a.dias[SEMANA_ATUAL].filter(Boolean).length, icone: 'M6 21V4h11l-2 4 2 4H6' },
+  { id: 'desafio', grupo: 'Desafio da semana', nome: 'Desafio feito', niveis: [DESAFIO_DIAS + 1], un: ['etapa', 'etapas'], feito: 'Fez o WOD e treinou ' + DESAFIO_DIAS + ' dias na semana',
+    valor: a => Math.min(DESAFIO_DIAS, diasSemana(a)) + (resultadoDesafio(a) != null ? 1 : 0), icone: 'M6 21V4h11l-2 4 2 4H6' },
   { id: 'presenca', grupo: 'Disciplina', nome: 'Presença', niveis: [7, 14, 21], un: ['treino', 'treinos'], valor: checkins, icone: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4' },
   { id: 'horario', grupo: 'Disciplina', nome: 'No horário', niveis: [6, 12, 20], un: ['aula no horário', 'aulas no horário'], valor: a => a.pontuais, icone: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2' },
   { id: 'cheia', grupo: 'Disciplina', nome: 'Semana cheia', niveis: [2, 4, 6], un: ['semana cheia', 'semanas cheias'], valor: semanasCheias, icone: 'M5 19v-5M10 19v-8M15 19V8M20 19V5' },
@@ -544,6 +567,8 @@ ATLETAS.forEach(a => {
   a.kcalSemana = manda && treinos ? Math.round(treinos * media) : null;
   a.metaKcal = METAS_KCAL[Math.floor(rndKcal() * METAS_KCAL.length)];
 });
+const rndDesafio = sorteador(909), BASE_DESAFIO = { 'Iniciante': 125, 'Intermediário': 155, 'RX': 185 };
+ATLETAS.forEach(a => { const r = Math.round(BASE_DESAFIO[a.nivel] * (a.sexo === 'F' ? 0.92 : 1) * (1 - Math.max(0, a.idade - 35) * 0.008) * (0.85 + rndDesafio() * 0.3)); a.desafio = !a.eu && rndDesafio() < 0.75 ? r : null; });
 const rndTurma = sorteador(4242);
 ATLETAS.forEach(a => { a.respeitou = a.eu ? 3 : Math.floor(rndTurma() * 34); });
 const FEED = gerarFeed(ATLETAS);
@@ -580,6 +605,7 @@ let estado = {
     12: { status: 'aceita', msgs: [{ de: 'ele', texto: 'Fechou o WOD em quanto hoje?' }, { de: 'eu', texto: '14:50. E você?' }, { de: 'ele', texto: '15:12. Semana que vem eu te passo.' }] },
   },
   metaKcal: 2000, calorias: [{ dia: 0, kcal: 512 }, { dia: 1, kcal: 468 }], // segunda e terca ja lancadas, como exemplo
+  desafio: null, desafioEscala: 'Intermediário', desafioDigitado: '', erroDesafio: '',
   ganhas: [], medalhasNovas: [],
   cardAberto: null, fotoCard: null, erroCard: '',
   fotoRelogio: null, kcalDigitado: '', erroKcal: '',
@@ -601,7 +627,7 @@ function guardar() {
 // ---------------------------------------------------------------------------
 const ICONE_RESPEITO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V6a2 2 0 0 1 4 0v4m0-5a2 2 0 0 1 4 0v5m0-3a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-1a7 7 0 0 1-6-3.5L3 16a2 2 0 0 1 3.4-2L7 15"/></svg>';
 const ICONE_COMENTAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
-const ROTULO_TIPO = { medalha: 'Medalha', calorias: 'Calorias', foto: 'Foto', treino: 'Treino', pr: 'PR', teste: 'Teste', sequencia: 'Sequência', checkin: 'Check-in' };
+const ROTULO_TIPO = { desafio: 'Desafio', medalha: 'Medalha', calorias: 'Calorias', foto: 'Foto', treino: 'Treino', pr: 'PR', teste: 'Teste', sequencia: 'Sequência', checkin: 'Check-in' };
 
 function avatar(a, grande) { return `<div class="av${a.eu ? ' eu' : ''}${grande ? ' g' : ''}" aria-hidden="true">${esc(iniciais(a.nome))}</div>`; }
 
@@ -659,7 +685,7 @@ function camadaMedalha() {
   return `<div class="camada" role="dialog" aria-modal="true" aria-label="Medalha nova"><div><div class="festa">
     <div class="rotulo">${varias ? 'Medalhas novas' : 'Medalha nova'}</div>
     ${estado.medalhasNovas.map(([id, n]) => { const m = MEDALHAS.find(x => x.id === id), f = faltaPara(m, eu());
-      return `<div class="med">${desenhoMedalha(m, n)}<div class="n">${nomeMedalha(m, n)}</div><div class="f">${m.niveis[n - 1]} ${m.un[1]}. ${f ? 'Próximo nível: ' + NIVEIS[f.alvo] + ', ' + (f.um ? 'falta ' : 'faltam ') + f.texto + '.' : m.niveis.length > 1 ? 'Você chegou ao nível máximo.' : 'Desafio da semana cumprido.'}</div></div>`; }).join('')}
+      return `<div class="med">${desenhoMedalha(m, n)}<div class="n">${nomeMedalha(m, n)}</div><div class="f">${m.feito || m.niveis[n - 1] + ' ' + m.un[1]}. ${f ? 'Próximo nível: ' + NIVEIS[f.alvo] + ', ' + (f.um ? 'falta ' : 'faltam ') + f.texto + '.' : m.niveis.length > 1 ? 'Você chegou ao nível máximo.' : ''}</div></div>`; }).join('')}
     <p class="alvo">Já está no feed para a turma ver.</p>
     <button class="btn" id="fechar-medalha" type="button" data-acao="fechar-medalha">Continuar</button></div></div></div>`;
 }
@@ -678,9 +704,11 @@ function telaFeed() {
   const kHoje = estado.calorias.find(c => c.dia === DIA_ATUAL);
   if (kHoje) posts.unshift({ id: 'kcal-hoje', autor: EU, tipo: 'calorias', quando: 'agora', titulo: 'Lançou as calorias do treino',
     marca: kHoje.kcal + ' kcal', detalhe: 'Calorias ativas, com foto do relógio', img: kHoje.img, respeitos: 0, comentarios: [] });
+  if (estado.desafio != null) posts.unshift({ id: 'desafio-meu', autor: EU, tipo: 'desafio', quando: 'agora', titulo: 'Fez o WOD do desafio da semana',
+    marca: estado.desafio + ' ' + DESAFIO.un, detalhe: DESAFIO.nome + ' · ' + estado.desafioEscala, respeitos: 0, comentarios: [] });
   posts = estado.ganhas.map(([id, n]) => { const m = MEDALHAS.find(x => x.id === id);
     return { id: 'med-' + id + n, autor: EU, tipo: 'medalha', quando: 'agora', titulo: 'Ganhou uma medalha', marca: nomeMedalha(m, n), medalha: [id, n],
-      detalhe: m.niveis[n - 1] + ' ' + m.un[1], respeitos: 0, comentarios: [] }; }).concat(posts);
+      detalhe: m.feito || m.niveis[n - 1] + ' ' + m.un[1], respeitos: 0, comentarios: [] }; }).concat(posts);
   if (estado.soMinhaUnidade) posts = posts.filter(p => ATLETAS[p.autor].unidade === a.unidade);
 
   return `
@@ -695,6 +723,7 @@ function telaFeed() {
     </div>
     <p class="alvo">${alvo}${proximaMedalha(a)}</p>
     <button class="btn" type="button" data-acao="checkin" ${estado.checkin ? 'disabled' : ''}>${estado.checkin ? 'Check-in de hoje feito' : 'Fazer check-in de hoje (+' + ganho + ' pts)'}</button>
+    <button class="btn2" type="button" data-acao="ver-desafio">Desafio da semana: ${DESAFIO.nome}</button>
   </section>
   ${estado.checkin && !estado.diarioFeito ? `<section class="cartao" aria-label="Autoavaliação de hoje">
     <div class="rotulo">Como foi hoje? Três toques, +${PONTOS.diario} pts</div>
@@ -746,19 +775,42 @@ function cartaoPost(p) {
   </article>`;
 }
 
+function painelDesafio() {
+  const a = eu(), dias = diasSemana(a), feito = estado.desafio != null;
+  const unidades = UNIDADES.map(u => { const l = ATLETAS.filter(x => x.unidade === u); return { u, pct: Math.round(l.filter(valeDesafio).length / l.length * 100) }; }).sort((x, y) => y.pct - x.pct);
+  return `<form class="compor" id="form-desafio" novalidate>
+    <h2>${DESAFIO.nome}</h2>
+    <div class="wod">${DESAFIO.wod.map(x => `<div>${x}</div>`).join('')}</div>
+    <p class="alvo">${esc(estado.desafioEscala)}: <strong>${DESAFIO.cargas[estado.desafioEscala]}</strong>. O coach conta e confirma as repetições.</p>
+    <div class="passos">
+      <div class="${dias >= DESAFIO_DIAS ? 'ok' : ''}"><i></i><span>Treinar ${DESAFIO_DIAS} dias na semana (${Math.min(dias, DESAFIO_DIAS)} de ${DESAFIO_DIAS})</span></div>
+      <div class="${feito ? 'ok' : ''}"><i></i><span>Fazer o WOD${feito ? ' (' + estado.desafio + ' ' + DESAFIO.un + ')' : ''}</span></div>
+    </div>
+    ${feito ? '<button class="mini" type="button" data-acao="refazer-desafio">Apagar e lançar de novo</button>' : `<label class="pergunta"><span class="rotulo">Escala</span><select id="sel-escala" data-campo="desafioEscala">${NIVEIS_TREINO.map(n => `<option${n === estado.desafioEscala ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="linha2"><input id="valor-desafio" type="number" inputmode="numeric" min="${DESAFIO.min}" max="${DESAFIO.max}" placeholder="Suas ${DESAFIO.un}" aria-label="Seu resultado em ${DESAFIO.un}" value="${esc(estado.desafioDigitado)}"><button class="btn" type="submit">Lançar</button></div>`}
+    ${estado.erroDesafio ? `<p class="erro">${esc(estado.erroDesafio)}</p>` : ''}
+    <p class="sub">Semana que vem: ${DESAFIO.proximo}.</p>
+  </form>
+  <section class="cartao"><div class="rotulo">Disputa entre unidades</div>
+    <p class="alvo">Vence a unidade com a maior parte dos alunos no desafio. Aqui o iniciante vale igual ao RX.</p>
+    <div class="disputa">${unidades.map(x => `<span class="${x.u === a.unidade ? 'minha' : ''}">${esc(x.u)}</span><div class="barra"><i style="width:${x.pct}%"></i></div><span class="num">${x.pct}%</span>`).join('')}</div>
+  </section>`;
+}
 function telaRanking() {
   const m = METRICAS[estado.metrica];
   let lista = ATLETAS.filter(a => a.sexo === estado.sexo);
   if (estado.idade !== 'Todas') lista = lista.filter(a => faixaIdade(a.idade) === estado.idade);
   if (estado.unidade !== 'Todas') lista = lista.filter(a => a.unidade === estado.unidade);
+  if (m.aparece) lista = lista.filter(m.aparece);
   lista = classificar(lista, estado.metrica);
   const opcoes = (itens, atual) => itens.map(i => `<option${i === atual ? ' selected' : ''}>${esc(i)}</option>`).join('');
   return `
-  <h2>${estado.metrica === 'calorias' ? 'Ranking da semana' : 'Ranking da temporada'}</h2>
+  <h2>${estado.metrica === 'desafio' ? 'Desafio da semana' : estado.metrica === 'calorias' ? 'Ranking da semana' : 'Ranking da temporada'}</h2>
   <div class="abas" role="group" aria-label="O que o ranking mede">
     ${Object.keys(METRICAS).map(k => `<button type="button" data-acao="metrica" data-v="${k}" aria-pressed="${k === estado.metrica}">${METRICAS[k].rotulo}</button>`).join('')}
   </div>
   <p class="explica">${m.explica}</p>
+  ${estado.metrica === 'desafio' ? painelDesafio() : ''}
   <div class="filtros">
     <label><span class="rotulo">Categoria</span><select id="sel-sexo" data-campo="sexo">${Object.keys(SEXOS).map(k => `<option value="${k}"${k === estado.sexo ? ' selected' : ''}>${SEXOS[k]}</option>`).join('')}</select></label>
     <label><span class="rotulo">Idade</span><select id="sel-idade" data-campo="idade">${opcoes(['Todas'].concat(FAIXAS_IDADE), estado.idade)}</select></label>
@@ -768,8 +820,9 @@ function telaRanking() {
     ${lista.map((a, i) => {
       const txt = m.texto(a), ev = estado.metrica === 'evolucao' ? evolucaoMedia(a) : null;
       const cor = ev == null ? '' : ev >= 0 ? ' sobe' : ' desce';
-      return `<div class="linha${a.eu ? ' eu' : ''}">
-        <div class="pos${i < 3 ? ' p' + (i + 1) : ''}">${i + 1}</div>${avatar(a)}
+      const vale = !m.vale || m.vale(a);
+      return `<div class="linha${a.eu ? ' eu' : vale ? '' : ' espera'}">
+        <div class="pos${vale && i < 3 ? ' p' + (i + 1) : ''}">${vale ? i + 1 : '–'}</div>${avatar(a)}
         <button type="button" class="quem" data-acao="abrir-card" data-id="${a.id}" aria-label="Ver o card de ${esc(a.nome)}"><div class="nome">${esc(a.nome)}${a.eu ? ' (você)' : ''}</div><div class="sub">${esc(a.unidade)} · ${esc(m.sub(a))}</div></button>
         <div class="valor"><div class="v${cor}">${esc(txt)}</div></div>
       </div>`;
@@ -974,6 +1027,8 @@ document.addEventListener('click', ev => {
     case 'metrica': estado.metrica = b.dataset.v; break;
     case 'descartar-relogio': estado.fotoRelogio = null; estado.kcalDigitado = ''; estado.erroKcal = ''; break;
     case 'refazer-kcal': estado.calorias = estado.calorias.filter(c => c.dia !== DIA_ATUAL); break;
+    case 'ver-desafio': estado.metrica = 'desafio'; return irPara('ranking');
+    case 'refazer-desafio': estado.desafio = null; estado.desafioDigitado = ''; break;
     case 'fechar-medalha': estado.medalhasNovas = []; break;
     case 'abrir-card': estado.cardAberto = +id; break;
     case 'fechar-card': estado.cardAberto = null; break;
@@ -1037,6 +1092,7 @@ document.addEventListener('change', ev => {
 document.addEventListener('keydown', ev => { if (ev.key !== 'Escape') return; if (estado.medalhasNovas.length) estado.medalhasNovas = []; else if (estado.cardAberto != null) estado.cardAberto = null; else return; desenhar(); });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'legenda-foto') { estado.legenda = ev.target.value; return; }
+  if (ev.target.id === 'valor-desafio') { estado.desafioDigitado = ev.target.value; return; }
   if (ev.target.id === 'kcal-treino') { estado.kcalDigitado = ev.target.value; return; }
   if (ev.target.id === 'campo-msg') { estado.rascunhoMsg = ev.target.value; return; }
   const f = ev.target.closest('.form-coment'); if (f) { estado.rascunhos[f.dataset.id] = ev.target.value; guardar(); }
@@ -1047,6 +1103,15 @@ document.addEventListener('submit', ev => {
     const email = document.getElementById('email-entrar').value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { estado.erroLogin = 'Digite o e-mail completo, como voce@exemplo.com.'; return desenhar(); }
     estado.email = email; estado.erroLogin = ''; return desenhar();
+  }
+  if (ev.target.id === 'form-desafio') {
+    ev.preventDefault(); if (estado.desafio != null) return;
+    const v = Number(estado.desafioDigitado), antes = niveisDe(eu());
+    if (!Number.isInteger(v) || v < DESAFIO.min || v > DESAFIO.max) { estado.erroDesafio = `Digite um número entre ${DESAFIO.min} e ${DESAFIO.max}.`; return desenhar(); }
+    estado.desafio = v; estado.desafioDigitado = ''; estado.erroDesafio = '';
+    conferirMedalhas(antes); desenhar();
+    const fechar = document.getElementById('fechar-medalha'); if (fechar) fechar.focus({ preventScroll: true });
+    return;
   }
   if (ev.target.id === 'form-kcal') {
     ev.preventDefault(); if (!estado.fotoRelogio) return;
