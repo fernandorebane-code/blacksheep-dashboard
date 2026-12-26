@@ -290,7 +290,13 @@ const EU = 0;
 // Principio: disciplina e constancia valem mais que resultado. Um PR (5) vale menos que um dia de treino (10).
 const PESO_DISCIPLINA = 0.7; // na nota geral do card; o resto e resultado
 // Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
-const PONTOS = { checkin: 10, pontual: 2, semanaCheia: 20, pr: 5, evolucao: 2 };
+const PONTOS = { checkin: 10, pontual: 2, semanaCheia: 20, pr: 5, evolucao: 2, metaPorDia: 5 };
+// Meta da semana cumprida vale 5 pontos por dia prometido: quem se compromete com 5 dias
+// ganha mais do que quem promete 2, entao baixar a meta nao e atalho.
+const pontosMetaSemana = dias => dias * PONTOS.metaPorDia;
+// Faixas de premio da temporada. Todo mundo que chega ganha, nao so o primeiro lugar.
+// O que se ganha em cada uma e decisao do dono (a Lojinha ja tem o SheepCoins para isso).
+const PREMIOS = [{ pts: 200, nome: 'Prêmio 1' }, { pts: 350, nome: 'Prêmio 2' }, { pts: 500, nome: 'Prêmio 3' }];
 const TREINOS_SEMANA_CHEIA = 3;
 // Desafio da semana: um WOD so, igual nas seis unidades, que todos fazem na sua escala.
 // O resultado so vale para quem treinou DESAFIO_DIAS na semana: a disciplina e o ingresso.
@@ -411,10 +417,15 @@ function sequencia(a) { // semanas seguidas com pelo menos um treino, contando d
   for (let s = SEMANA_ATUAL; s >= 0; s--) { if (a.dias[s].some(Boolean)) n++; else if (s !== SEMANA_ATUAL) break; }
   return n;
 }
+// Semanas em que a meta foi cumprida: [{ semana, pts }]. A do aluno logado e gravada na hora em que
+// acontece (ver conferirMeta), por isso mudar a meta depois nao apaga nem multiplica o que ja ganhou.
+const metasCumpridas = a => a.eu ? estado.metaCumpridas : a.metaCumpridas;
+const pontosMeta = a => metasCumpridas(a).reduce((t, m) => t + m.pts, 0);
 function pontos(a) {
   const e = evolucaoMedia(a);
   return checkins(a) * PONTOS.checkin + a.pontuais * PONTOS.pontual + semanasCheias(a) * PONTOS.semanaCheia
-    + a.prs * PONTOS.pr + Math.max(0, Math.round(e || 0)) * PONTOS.evolucao;
+    + a.prs * PONTOS.pr + Math.max(0, Math.round(e || 0)) * PONTOS.evolucao
+    + pontosMeta(a);
 }
 const milhar = n => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 function kcalSemana(a) { return a.eu ? (estado.calorias.length ? estado.calorias.reduce((t, c) => t + c.kcal, 0) : null) : a.kcalSemana; }
@@ -485,6 +496,7 @@ function respeitosDados(a) { // conta colegas diferentes, para nao valer curtir 
 const MEDALHAS = [
   { id: 'desafio', grupo: 'Desafio da semana', nome: 'Desafio feito', niveis: [DESAFIO_DIAS + 1], un: ['etapa', 'etapas'], feito: 'Fez o WOD e treinou ' + DESAFIO_DIAS + ' dias na semana',
     valor: a => Math.min(DESAFIO_DIAS, diasSemana(a)) + (resultadoDesafio(a) != null ? 1 : 0), icone: 'M6 21V4h11l-2 4 2 4H6' },
+  { id: 'meta', grupo: 'Minha meta', nome: 'Compromisso', niveis: [1, 3, 5], un: ['semana de meta cumprida', 'semanas de meta cumprida'], feito: 'Cumpriu a meta da semana', valor: a => metasCumpridas(a).length, icone: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.8v.4' },
   { id: 'presenca', grupo: 'Disciplina', nome: 'Presença', niveis: [7, 14, 21], un: ['treino', 'treinos'], valor: checkins, icone: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4' },
   { id: 'horario', grupo: 'Disciplina', nome: 'No horário', niveis: [6, 12, 20], un: ['aula no horário', 'aulas no horário'], valor: a => a.pontuais, icone: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2' },
   { id: 'cheia', grupo: 'Disciplina', nome: 'Semana cheia', niveis: [2, 4, 6], un: ['semana cheia', 'semanas cheias'], valor: semanasCheias, icone: 'M5 19v-5M10 19v-8M15 19V8M20 19V5' },
@@ -557,6 +569,9 @@ ATLETAS.forEach(a => {
   a.kcalSemana = manda && treinos ? Math.round(treinos * media) : null;
   a.metaKcal = METAS_KCAL[Math.floor(rndKcal() * METAS_KCAL.length)];
 });
+const rndMeta = sorteador(3131);
+ATLETAS.forEach(a => { const d = 2 + Math.floor(rndMeta() * 4), tem = rndMeta() < 0.8;
+  a.metaCumpridas = a.eu || !tem ? [] : a.dias.map((x, semana) => ({ semana, pts: pontosMetaSemana(d), ok: x.filter(Boolean).length >= d })).filter(m => m.ok); });
 const rndDesafio = sorteador(909), BASE_DESAFIO = { 'Iniciante': 125, 'Intermediário': 155, 'RX': 185 };
 ATLETAS.forEach(a => { const r = Math.round(BASE_DESAFIO[a.nivel] * (a.sexo === 'F' ? 0.92 : 1) * (1 - Math.max(0, a.idade - 35) * 0.008) * (0.85 + rndDesafio() * 0.3)); a.desafio = !a.eu && rndDesafio() < 0.75 ? r : null; });
 const rndTurma = sorteador(4242);
@@ -595,7 +610,7 @@ let estado = {
     12: { status: 'aceita', msgs: [{ de: 'ele', texto: 'Fechou o WOD em quanto hoje?' }, { de: 'eu', texto: '14:50. E você?' }, { de: 'ele', texto: '15:12. Semana que vem eu te passo.' }] },
   },
   metaKcal: 2000, calorias: [{ dia: 0, kcal: 512 }, { dia: 1, kcal: 468 }], // segunda e terca ja lancadas, como exemplo
-  meta: null, rascunhoMeta: {}, editandoMeta: false, erroMeta: '',
+  metaCumpridas: [], meta: null, rascunhoMeta: {}, editandoMeta: false, erroMeta: '',
   desafio: null, desafioEscala: 'Intermediário', desafioDigitado: '', erroDesafio: '',
   ganhas: [], medalhasNovas: [],
   cardAberto: null, fotoCard: null, erroCard: '',
@@ -662,7 +677,13 @@ function secaoMedalhas(a) {
       }).join('')}</div>`).join('')}
   </section>`;
 }
+function conferirMeta() { // uma vez por semana, e so com um treino feito depois de definir a meta
+  const m = estado.meta, dias = diasSemana(eu());
+  if (!m || dias < m.dias || dias <= m.base || estado.metaCumpridas.some(x => x.semana === SEMANA_ATUAL)) return;
+  estado.metaCumpridas.push({ semana: SEMANA_ATUAL, pts: pontosMetaSemana(m.dias) });
+}
 function conferirMedalhas(antes) { // compara o antes e o depois de cada toque; cada nivel so e comemorado uma vez
+  conferirMeta();
   const agora = niveisDe(eu());
   MEDALHAS.forEach(m => {
     const n = agora[m.id];
@@ -699,8 +720,8 @@ function perguntaMeta() {
     <h2>Qual é a sua meta?</h2>
     <div class="chips" role="group" aria-label="Sua meta">${Object.keys(OBJETIVOS).map(k => `<button class="chip" type="button" data-acao="meta-objetivo" data-v="${k}" aria-pressed="${r.objetivo === k}">${OBJETIVOS[k].nome}</button>`).join('')}</div>
     ${r.objetivo === 'competir' ? `<label class="pergunta"><span>Quando é a prova?</span><input id="data-prova" type="date" value="${esc(r.data || '')}"></label>` : ''}
-    <div>Quantos dias por semana você consegue treinar?</div>
-    <div class="chips" role="group" aria-label="Dias por semana">${DIAS_META.map(n => `<button class="chip" type="button" data-acao="meta-dias" data-v="${n}" aria-pressed="${r.dias === n}">${n} dias</button>`).join('')}</div>
+    <div>Quantos dias por semana você consegue treinar? Cada semana cumprida vale pontos e conta para a medalha.</div>
+    <div class="chips" role="group" aria-label="Dias por semana">${DIAS_META.map(n => `<button class="chip" type="button" data-acao="meta-dias" data-v="${n}" aria-pressed="${r.dias === n}">${n} dias (+${pontosMetaSemana(n)} pts)</button>`).join('')}</div>
     ${estado.erroMeta ? `<p class="erro">${esc(estado.erroMeta)}</p>` : ''}
     <button class="btn" type="submit">Salvar minha meta</button>
     <p class="sub">Sua meta não aparece no feed nem no seu card.</p>
@@ -711,6 +732,7 @@ function progressoMeta() {
   if (o.testes) {
     const v = o.testes.map(k => evolucaoTeste(k, a.testes[k])).filter(x => x != null), e = v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
     linhas.push(o.medida + ': <strong>' + (e == null ? 'falta o reteste' : (e >= 0 ? '+' : '') + e.toFixed(1).replace('.', ',') + '% desde a semana 1') + '</strong>');
+    linhas.push('Alvo no próximo teste: <strong>' + o.testes.map(k => { const u = ultimo(a.testes[k]); return TESTES[k].nome.toLowerCase() + ' ' + valorTeste(k, TESTES[k].carga ? Math.ceil(u * 1.05 / 2.5) * 2.5 : Math.round(u * 0.95)); }).join(', ') + '</strong>');
   }
   if (o.calorias) linhas.push('Calorias da semana: <strong>' + milhar(kcalSemana(a) || 0) + ' de ' + milhar(estado.metaKcal) + ' kcal</strong>');
   if (o.data) { const d = diasAte(m.data); linhas.push(d > 0 ? 'Prova em <strong>' + d + (d === 1 ? ' dia' : ' dias') + '</strong>' : d === 0 ? '<strong>A prova é hoje</strong>' : 'A prova já passou. Escolha a próxima meta.'); }
@@ -718,11 +740,11 @@ function progressoMeta() {
 }
 function cartaoMeta() {
   if (!estado.meta || estado.editandoMeta) return perguntaMeta();
-  const m = estado.meta, dias = diasSemana(eu()), pct = Math.min(100, Math.round(dias / m.dias * 100));
+  const m = estado.meta, dias = diasSemana(eu()), ganhou = estado.metaCumpridas.find(x => x.semana === SEMANA_ATUAL), pct = Math.min(100, Math.round(dias / m.dias * 100));
   return `<section class="cartao"><div class="grupo-med"><span class="rotulo">Minha meta</span><button class="mini" type="button" data-acao="mudar-meta">Mudar</button></div>
     <h2>${OBJETIVOS[m.objetivo].nome}</h2>
     <div class="barra" role="progressbar" aria-label="Treinos da semana" aria-valuemin="0" aria-valuemax="${m.dias}" aria-valuenow="${Math.min(dias, m.dias)}"><i style="width:${pct}%"></i></div>
-    <p class="alvo">${dias >= m.dias ? '<strong>Semana cumprida:</strong> ' : ''}<strong>${dias} de ${m.dias}</strong> treinos nesta semana</p>
+    <p class="alvo">${ganhou ? `<strong>Meta da semana cumprida: +${ganhou.pts} pts.</strong> ` : ''}<strong>${dias > m.dias ? dias + ' treinos</strong> nesta semana, meta de ' + m.dias : dias + ' de ' + m.dias + '</strong> treinos nesta semana'}${ganhou ? '' : `. ${dias >= m.dias ? 'O próximo treino vale' : 'Cumprindo, você ganha'} <strong>+${pontosMetaSemana(m.dias)} pts</strong>`}</p>
     ${progressoMeta().map(l => `<p class="alvo">${l}</p>`).join('')}
   </section>`;
 }
@@ -896,6 +918,15 @@ function camadaCard() {
     ${cardAtleta(a, !a.eu)}
     <button class="btn2" id="fechar-card" type="button" data-acao="fechar-card">Fechar</button></div></div>`;
 }
+function secaoPremios(a) {
+  const p = pontos(a), prox = PREMIOS.find(x => p < x.pts), topo = PREMIOS[PREMIOS.length - 1].pts;
+  return `<section class="cartao"><div class="grupo-med"><h2>Prêmios da temporada</h2><span class="sub">${p} pts</span></div>
+    <div class="barra"><i style="width:${Math.min(100, Math.round(p / topo * 100))}%"></i></div>
+    <div class="passos">${PREMIOS.map(x => `<div class="${p >= x.pts ? 'ok' : ''}"><i></i><span><strong>${x.nome}</strong>, com ${x.pts} pts${p >= x.pts ? '. Garantido' : ''}</span></div>`).join('')}</div>
+    <p class="alvo">${prox ? `Faltam <strong>${prox.pts - p} pts</strong> para o ${prox.nome}.` : 'Você garantiu todos os prêmios.'}</p>
+    <p class="sub">Todo aluno que chega aos pontos ganha, em qualquer posição do ranking. O que se ganha em cada faixa ainda vai ser definido.</p>
+  </section>`;
+}
 function telaPerfil() {
   const a = eu();
   const pp = posicaoDe(a, 'pontos').pos, pf = posicaoDe(a, 'frequencia').pos, pe = posicaoDe(a, 'evolucao').pos;
@@ -912,6 +943,7 @@ function telaPerfil() {
   <form class="compor"><input class="arquivo" id="arquivo-card" type="file" accept="image/*"><label class="btn2" for="arquivo-card">${estado.fotoCard ? 'Trocar a foto do card' : 'Colocar minha foto no card'}</label>
     ${estado.erroCard ? `<p class="erro">${esc(estado.erroCard)}</p>` : ''}
     <p class="sub">As notas vão de 40 a 99. Disciplina compara você com todo mundo e pesa mais. Resultado compara só com gente do seu sexo, da sua idade e do seu nível; se houver menos de cinco pessoas, a idade se junta.</p></form>
+  ${secaoPremios(a)}
   ${secaoMedalhas(a)}
   <section class="cartao">
     <div class="tiles q4">
@@ -948,6 +980,7 @@ function telaPerfil() {
       <div><span>Cada treino com check-in</span><span>+${PONTOS.checkin}</span></div>
       <div><span>Check-in no horário da aula</span><span>+${PONTOS.pontual}</span></div>
       <div><span>Semana com ${TREINOS_SEMANA_CHEIA} treinos ou mais</span><span>+${PONTOS.semanaCheia}</span></div>
+      <div><span>Meta da semana cumprida, por dia prometido</span><span>+${PONTOS.metaPorDia}</span></div>
       <div><span>PR validado pelo coach</span><span>+${PONTOS.pr}</span></div>
       <div><span>Cada 1% de evolução nos testes</span><span>+${PONTOS.evolucao}</span></div>
     </div>
@@ -1137,7 +1170,7 @@ document.addEventListener('submit', ev => {
     ev.preventDefault();
     const r = estado.rascunhoMeta;
     estado.erroMeta = !r.objetivo ? 'Escolha a sua meta.' : r.objetivo === 'competir' && !(r.data && diasAte(r.data) > 0) ? 'Coloque a data da prova, a partir de amanhã.' : !r.dias ? 'Escolha quantos dias por semana.' : '';
-    if (!estado.erroMeta) { estado.meta = { objetivo: r.objetivo, dias: r.dias, data: r.objetivo === 'competir' ? r.data : null }; estado.rascunhoMeta = {}; estado.editandoMeta = false; }
+    if (!estado.erroMeta) { estado.meta = { objetivo: r.objetivo, dias: r.dias, data: r.objetivo === 'competir' ? r.data : null, base: diasSemana(eu()) }; estado.rascunhoMeta = {}; estado.editandoMeta = false; }
     return desenhar();
   }
   if (ev.target.id === 'form-desafio') {
@@ -1201,6 +1234,7 @@ function iniciar(salvo) {
   if (guardado && typeof guardado === 'object') estado = Object.assign(estado, guardado);
   // quem ja usava o prototipo pode ter guardado medalha que nao existe mais
   const existe = g => MEDALHAS.some(m => m.id === g[0]);
+  if (estado.meta && estado.meta.base == null) estado.meta.base = 0;
   estado.ganhas = estado.ganhas.filter(existe); estado.medalhasNovas = estado.medalhasNovas.filter(existe);
   const h = location.hash.slice(1); if (TELAS[h]) estado.aba = h;
   aplicarCheckin();
