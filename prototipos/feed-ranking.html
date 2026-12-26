@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência e evolução por categoria e unidade, e vê os próprios testes e a sequência de semanas. Visual escuro com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução e calorias da semana por categoria e unidade, lança as calorias do treino com foto do relógio, e vê os próprios testes e a sequência de semanas. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), cabecalho fixo em cima, tres abas fixas embaixo.
@@ -107,8 +107,8 @@ select{background:var(--surface2);border:1px solid var(--border-soft);padding:8p
 .form-coment button{background:var(--surface3);border:1px solid var(--border-soft);padding:9px 12px;font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;}
 
 /* ranking */
-.abas{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--border-soft);}
-.abas button{background:none;border:0;padding:10px 4px;font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--gray);}
+.abas{display:grid;grid-template-columns:repeat(4,auto);border:1px solid var(--border-soft);}
+.abas button{background:none;border:0;padding:10px 2px;font-size:0.72rem;letter-spacing:0.04em;text-transform:uppercase;color:var(--gray);}
 .abas button[aria-pressed="true"]{background:var(--gold);color:var(--sobre-acento);font-weight:700;}
 .explica{font-size:0.82rem;color:var(--gray);}
 .lista{display:flex;flex-direction:column;border:1px solid var(--border-soft);}
@@ -171,6 +171,12 @@ tr:last-child td{border-bottom:0;}
 .entrar label{display:flex;flex-direction:column;gap:6px;}
 .erro{color:var(--red);font-size:0.82rem;}
 nav[hidden]{display:none;}
+.barra{height:12px;background:var(--surface3);}
+.barra i{display:block;height:100%;background:var(--gold);box-shadow:inset 0 0 0 1.5px var(--tinta);}
+.kcal-topo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}
+.kcal-topo .v{font-family:var(--display);font-size:2rem;line-height:1;}
+.compor input[type=number]{background:var(--surface2);border:1px solid var(--border-soft);padding:11px 10px;width:100%;}
+.compor img.relogio{object-fit:contain;background:var(--surface2);}
 .aviso strong{color:var(--tinta);font-weight:600;}
 .aviso{font-size:0.8rem;color:var(--gray);border-left:2px solid var(--acento-borda);padding:2px 0 2px 10px;}
 .conv-topo{display:flex;align-items:center;gap:10px;}
@@ -234,6 +240,9 @@ const EU = 0;
 // Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
 const PONTOS = { checkin: 10, pontual: 2, diario: 3, semanaCheia: 20, pr: 15, evolucao: 2 };
 const TREINOS_SEMANA_CHEIA = 3;
+// Calorias ativas: so contam com foto do relogio, uma por dia, dentro de um limite plausivel para um treino.
+const METAS_KCAL = [1000, 1500, 2000, 2500, 3000];
+const KCAL_MIN = 50, KCAL_MAX = 1500;
 
 const NOMES = ['Caio Mendes', 'Bruna Tavares', 'Diego Pacheco', 'Lívia Sampaio', 'Renan Coelho', 'Paula Quintana',
   'Tiago Barreto', 'Júlia Falcão', 'Murilo Prates', 'Carla Viana', 'Hugo Seixas', 'Débora Lins',
@@ -328,6 +337,9 @@ function pontos(a) {
   return checkins(a) * PONTOS.checkin + a.pontuais * PONTOS.pontual + a.diarios * PONTOS.diario + semanasCheias(a) * PONTOS.semanaCheia
     + a.prs * PONTOS.pr + Math.max(0, Math.round(e || 0)) * PONTOS.evolucao;
 }
+const milhar = n => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+function kcalSemana(a) { return a.eu ? (estado.calorias.length ? estado.calorias.reduce((t, c) => t + c.kcal, 0) : null) : a.kcalSemana; }
+function metaKcal(a) { return a.eu ? estado.metaKcal : a.metaKcal; }
 const METRICAS = {
   pontos: { rotulo: 'Pontos', valor: pontos, texto: a => pontos(a) + ' pts', sub: a => checkins(a) + ' treinos · ' + a.prs + ' PRs',
     explica: 'Soma de presença, pontualidade, semanas cheias, PRs e evolução nos testes.' },
@@ -337,6 +349,10 @@ const METRICAS = {
     texto: a => { const e = evolucaoMedia(a); return e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'; },
     sub: a => { const t = a.testes.burpees; return 'burpees ' + t.ini + (t.fim == null ? '' : ' → ' + t.fim); },
     explica: 'Melhora média nos três testes, do começo ao fim da temporada. Cada um compete com o próprio resultado.' },
+  calorias: { rotulo: 'Calorias', valor: a => { const k = kcalSemana(a); return k == null ? -1 : k; },
+    texto: a => { const k = kcalSemana(a); return k == null ? 'sem foto' : milhar(k) + ' kcal'; },
+    sub: a => { const k = kcalSemana(a); return k == null ? 'meta de ' + milhar(metaKcal(a)) : Math.round(k / metaKcal(a) * 100) + '% da meta de ' + milhar(metaKcal(a)); },
+    explica: 'Calorias ativas dos treinos desta semana. Só entra o que tem foto do relógio. Zera toda segunda-feira.' },
 };
 function classificar(lista, metrica) {
   const m = METRICAS[metrica];
@@ -377,6 +393,13 @@ function gerarFeed(atletas) {
 }
 
 const ATLETAS = gerarAtletas();
+// Calorias da semana dos outros alunos. Sorteio proprio, para nao mexer nos demais numeros. null = nao mandou foto.
+const rndKcal = sorteador(777);
+ATLETAS.forEach(a => {
+  const treinos = a.dias[SEMANA_ATUAL].filter(Boolean).length, manda = rndKcal() > 0.25, media = 280 + rndKcal() * 340;
+  a.kcalSemana = manda && treinos ? Math.round(treinos * media) : null;
+  a.metaKcal = METAS_KCAL[Math.floor(rndKcal() * METAS_KCAL.length)];
+});
 const FEED = gerarFeed(ATLETAS);
 const eu = () => ATLETAS[EU];
 
@@ -410,6 +433,8 @@ let estado = {
     7: { status: 'recebido', msgs: [{ de: 'ele', texto: 'Oi, Caio! Vi que você também treina às 6h em Moema. Vamos fazer o reteste de burpees juntos no sábado?' }] },
     12: { status: 'aceita', msgs: [{ de: 'ele', texto: 'Fechou o WOD em quanto hoje?' }, { de: 'eu', texto: '14:50. E você?' }, { de: 'ele', texto: '15:12. Semana que vem eu te passo.' }] },
   },
+  metaKcal: 2000, calorias: [{ dia: 0, kcal: 512 }, { dia: 1, kcal: 468 }], // segunda e terca ja lancadas, como exemplo
+  fotoRelogio: null, kcalDigitado: '', erroKcal: '',
   bloqueados: {}, denuncias: [], conversaAberta: null, denunciando: false, rascunhoMsg: '', erroMsg: '', erroComent: {},
   diario: {}, diarioFeito: false, email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
   soMinhaUnidade: false, metrica: 'pontos', categoria: 'Intermediário', unidade: 'Todas' };
@@ -428,7 +453,7 @@ function guardar() {
 // ---------------------------------------------------------------------------
 const ICONE_RESPEITO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V6a2 2 0 0 1 4 0v4m0-5a2 2 0 0 1 4 0v5m0-3a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-1a7 7 0 0 1-6-3.5L3 16a2 2 0 0 1 3.4-2L7 15"/></svg>';
 const ICONE_COMENTAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
-const ROTULO_TIPO = { foto: 'Foto', treino: 'Treino', pr: 'PR', teste: 'Teste', sequencia: 'Sequência', checkin: 'Check-in' };
+const ROTULO_TIPO = { calorias: 'Calorias', foto: 'Foto', treino: 'Treino', pr: 'PR', teste: 'Teste', sequencia: 'Sequência', checkin: 'Check-in' };
 
 function avatar(a, grande) { return `<div class="av${a.eu ? ' eu' : ''}${grande ? ' g' : ''}" aria-hidden="true">${esc(iniciais(a.nome))}</div>`; }
 
@@ -437,6 +462,27 @@ function posicaoDe(a, metrica) {
   return { pos: lista.findIndex(x => x.id === a.id) + 1, lista };
 }
 
+function cartaoCalorias() {
+  const total = kcalSemana(eu()) || 0, meta = estado.metaKcal, pct = Math.round(total / meta * 100);
+  const hoje = estado.calorias.find(c => c.dia === DIA_ATUAL);
+  let acao;
+  if (estado.fotoRelogio) acao = `<img class="relogio" src="${estado.fotoRelogio}" alt="Foto do relógio escolhida">
+    <label class="pergunta"><span>Quantas calorias ativas aparecem na foto?</span>
+      <input id="kcal-treino" type="number" inputmode="numeric" min="${KCAL_MIN}" max="${KCAL_MAX}" placeholder="Ex.: 480" value="${esc(estado.kcalDigitado)}"></label>
+    <div class="linha2"><button class="btn2" type="button" data-acao="descartar-relogio">Descartar</button><button class="btn" type="submit">Lançar</button></div>`;
+  else if (hoje) acao = `<p class="alvo">Hoje: <strong>${hoje.kcal} kcal</strong> lançadas com foto.</p><button class="mini" type="button" data-acao="refazer-kcal">Apagar e lançar de novo</button>`;
+  else if (!estado.checkin) acao = '<p class="alvo">Faça o check-in de hoje para lançar as calorias do treino.</p>';
+  else acao = '<input class="arquivo" id="arquivo-relogio" type="file" accept="image/*"><label class="btn2" for="arquivo-relogio">Enviar foto do relógio</label>';
+  return `<form class="compor" id="form-kcal" novalidate>
+    <div class="rotulo">Calorias ativas da semana</div>
+    <div class="kcal-topo"><span class="v">${milhar(total)} kcal</span><span class="sub">${pct}% da meta</span></div>
+    <div class="barra" role="progressbar" aria-label="Meta de calorias da semana" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div>
+    <label class="kcal-topo"><span class="alvo">${total >= meta ? '<strong>Meta batida.</strong>' : 'Faltam <strong>' + milhar(meta - total) + ' kcal</strong>.'}</span>
+      <span><span class="sub">Meta </span><select id="sel-meta" data-campo="metaKcal">${METAS_KCAL.map(m => `<option value="${m}"${m === meta ? ' selected' : ''}>${milhar(m)} kcal</option>`).join('')}</select></span></label>
+    ${acao}
+    ${estado.erroKcal ? `<p class="erro">${esc(estado.erroKcal)}</p>` : ''}
+  </form>`;
+}
 function telaFeed() {
   const a = eu(), { pos, lista } = posicaoDe(a, 'pontos');
   const acima = lista[pos - 2];
@@ -449,6 +495,9 @@ function telaFeed() {
     marca: '+' + ganho + ' pts', detalhe: 'No horário · ' + WOD_HOJE, respeitos: 0, comentarios: [] });
   posts = estado.meusPosts.map(f => ({ id: f.id, autor: EU, tipo: 'foto', quando: f.quando, titulo: f.legenda || 'Postou uma foto do treino',
     marca: '', detalhe: '', img: f.img, respeitos: 0, comentarios: [] })).concat(posts);
+  const kHoje = estado.calorias.find(c => c.dia === DIA_ATUAL);
+  if (kHoje) posts.unshift({ id: 'kcal-hoje', autor: EU, tipo: 'calorias', quando: 'agora', titulo: 'Lançou as calorias do treino',
+    marca: kHoje.kcal + ' kcal', detalhe: 'Calorias ativas, com foto do relógio', img: kHoje.img, respeitos: 0, comentarios: [] });
   if (estado.soMinhaUnidade) posts = posts.filter(p => ATLETAS[p.autor].unidade === a.unidade);
 
   return `
@@ -471,6 +520,7 @@ function telaFeed() {
       <div class="pontas"><span>${q.min}</span><span>${q.max}</span></div></div>`).join('')}
     <button class="btn" type="button" data-acao="salvar-diario" ${PERGUNTAS.every(q => estado.diario[q.id]) ? '' : 'disabled style="background:var(--surface2);color:var(--gray);border-color:var(--border-soft)"'}>Salvar respostas</button>
   </section>` : ''}
+  ${cartaoCalorias()}
   <form class="compor" id="form-foto">
     ${estado.rascunhoFoto ? `<img src="${estado.rascunhoFoto}" alt="Foto escolhida para postar">
     <input id="legenda-foto" type="text" maxlength="120" placeholder="Escreva uma legenda" aria-label="Legenda da foto" value="${esc(estado.legenda)}">
@@ -519,7 +569,7 @@ function telaRanking() {
   lista = classificar(lista, estado.metrica);
   const opcoes = (itens, atual) => itens.map(i => `<option${i === atual ? ' selected' : ''}>${esc(i)}</option>`).join('');
   return `
-  <h2>Ranking da temporada</h2>
+  <h2>${estado.metrica === 'calorias' ? 'Ranking da semana' : 'Ranking da temporada'}</h2>
   <div class="abas" role="group" aria-label="O que o ranking mede">
     ${Object.keys(METRICAS).map(k => `<button type="button" data-acao="metrica" data-v="${k}" aria-pressed="${k === estado.metrica}">${METRICAS[k].rotulo}</button>`).join('')}
   </div>
@@ -708,6 +758,8 @@ document.addEventListener('click', ev => {
     case 'respeito': estado.respeitos[id] = !estado.respeitos[id]; break;
     case 'abrir': estado.aberto[id] = !estado.aberto[id]; break;
     case 'metrica': estado.metrica = b.dataset.v; break;
+    case 'descartar-relogio': estado.fotoRelogio = null; estado.kcalDigitado = ''; estado.erroKcal = ''; break;
+    case 'refazer-kcal': estado.calorias = estado.calorias.filter(c => c.dia !== DIA_ATUAL); break;
     case 'abrir-conversa': estado.conversaAberta = +id; estado.denunciando = false; estado.erroMsg = ''; estado.rascunhoMsg = ''; estado.aba = 'mensagens';
       try { history.replaceState(null, '', '#mensagens'); } catch (e) { /* sem historico: segue */ } window.scrollTo(0, 0); break;
     case 'voltar-msgs': estado.conversaAberta = null; estado.denunciando = false; break;
@@ -741,6 +793,12 @@ function reduzirFoto(arquivo) {
   });
 }
 document.addEventListener('change', ev => {
+  if (ev.target.id === 'arquivo-relogio') {
+    const arq = ev.target.files && ev.target.files[0]; if (!arq) return;
+    reduzirFoto(arq).then(d => { estado.fotoRelogio = d; estado.erroKcal = ''; desenhar(); })
+      .catch(() => { estado.erroKcal = 'Não consegui abrir essa imagem. Tente uma foto em JPG ou PNG.'; desenhar(); });
+    return;
+  }
   if (ev.target.id === 'arquivo-foto') {
     const arq = ev.target.files && ev.target.files[0]; if (!arq) return;
     reduzirFoto(arq).then(d => { estado.rascunhoFoto = d; estado.erroFoto = ''; desenhar(); })
@@ -748,10 +806,11 @@ document.addEventListener('change', ev => {
     return;
   }
   const campo = ev.target.dataset.campo; if (!campo) return;
-  estado[campo] = ev.target.value; desenhar();
+  estado[campo] = campo === 'metaKcal' ? +ev.target.value : ev.target.value; desenhar();
 });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'legenda-foto') { estado.legenda = ev.target.value; return; }
+  if (ev.target.id === 'kcal-treino') { estado.kcalDigitado = ev.target.value; return; }
   if (ev.target.id === 'campo-msg') { estado.rascunhoMsg = ev.target.value; return; }
   const f = ev.target.closest('.form-coment'); if (f) { estado.rascunhos[f.dataset.id] = ev.target.value; guardar(); }
 });
@@ -761,6 +820,13 @@ document.addEventListener('submit', ev => {
     const email = document.getElementById('email-entrar').value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { estado.erroLogin = 'Digite o e-mail completo, como voce@exemplo.com.'; return desenhar(); }
     estado.email = email; estado.erroLogin = ''; return desenhar();
+  }
+  if (ev.target.id === 'form-kcal') {
+    ev.preventDefault(); if (!estado.fotoRelogio) return;
+    const k = Number(estado.kcalDigitado);
+    if (!Number.isInteger(k) || k < KCAL_MIN || k > KCAL_MAX) { estado.erroKcal = `Digite o número que aparece na foto, entre ${KCAL_MIN} e ${milhar(KCAL_MAX)} kcal.`; return desenhar(); }
+    estado.calorias = estado.calorias.filter(c => c.dia !== DIA_ATUAL).concat({ dia: DIA_ATUAL, kcal: k, img: estado.fotoRelogio });
+    estado.fotoRelogio = null; estado.kcalDigitado = ''; estado.erroKcal = ''; return desenhar();
   }
   if (ev.target.id === 'form-foto') {
     ev.preventDefault(); if (!estado.rascunhoFoto) return;
