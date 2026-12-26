@@ -185,6 +185,7 @@ nav[hidden]{display:none;}
 .card-marca{position:absolute;left:0;bottom:0;background:var(--tinta);color:var(--gold);font-family:var(--display);font-size:1.15rem;letter-spacing:0.08em;padding:5px 12px 3px;}
 .atr{display:grid;grid-template-columns:1fr auto 34px;gap:2px 10px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--border-soft);}
 .atr:last-child{border-bottom:0;}
+.grupo{display:flex;justify-content:space-between;background:var(--surface2);padding:5px 12px;font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;font-weight:600;}
 .atr .n{font-weight:600;font-size:0.9rem;}
 .atr .m{font-size:0.78rem;color:var(--gray);text-align:right;}
 .atr .nota{font-family:var(--display);font-size:1.45rem;line-height:1;text-align:right;}
@@ -264,8 +265,10 @@ const SEMANA_ATUAL = 5;   // indice 0..5 -> semana 6
 const DIA_ATUAL = 3;      // quinta
 const EU = 0;
 
+// Principio: disciplina e constancia valem mais que resultado. Um PR (5) vale menos que um dia de treino (10).
+const PESO_DISCIPLINA = 0.7; // na nota geral do card; o resto e resultado
 // Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
-const PONTOS = { checkin: 10, pontual: 2, diario: 3, semanaCheia: 20, pr: 15, evolucao: 2 };
+const PONTOS = { checkin: 10, pontual: 2, diario: 3, semanaCheia: 20, pr: 5, evolucao: 2 };
 const TREINOS_SEMANA_CHEIA = 3;
 // Calorias ativas: so contam com foto do relogio, uma por dia, dentro de um limite plausivel para um treino.
 const METAS_KCAL = [1000, 1500, 2000, 2500, 3000];
@@ -384,7 +387,7 @@ function kcalSemana(a) { return a.eu ? (estado.calorias.length ? estado.calorias
 function metaKcal(a) { return a.eu ? estado.metaKcal : a.metaKcal; }
 const METRICAS = {
   pontos: { rotulo: 'Pontos', valor: pontos, texto: a => pontos(a) + ' pts', sub: a => checkins(a) + ' treinos · ' + a.prs + ' PRs',
-    explica: 'Soma de presença, pontualidade, semanas cheias, PRs e evolução nos testes.' },
+    explica: 'Disciplina vale mais que resultado: um dia de treino vale o dobro de um PR.' },
   frequencia: { rotulo: 'Frequência', valor: checkins, texto: a => checkins(a) + ' treinos', sub: a => a.pontuais + ' no horário · ' + sequencia(a) + ' sem. seguidas',
     explica: 'Quem mais treinou na temporada. Conta um check-in por dia.' },
   evolucao: { rotulo: 'Evolução', valor: a => { const e = evolucaoMedia(a); return e == null ? -Infinity : e; },
@@ -406,9 +409,9 @@ const ultimo = t => t.fim == null ? t.ini : t.fim;
 const relativo = (a, x, y) => Math.round((ultimo(a.testes[x]) + ultimo(a.testes[y])) / a.peso * 10) / 10;
 const vezes = (a, x, y) => relativo(a, x, y).toFixed(1).replace('.', ',') + '× o peso';
 const ATRIBUTOS = [
-  { id: 'presenca', nome: 'Presença', marca: 'Não falta nunca', valor: checkins, texto: a => checkins(a) + ' treinos' },
-  { id: 'pontual', nome: 'Pontualidade', marca: 'Sempre no horário', valor: a => checkins(a) ? a.pontuais / checkins(a) : 0, texto: a => (checkins(a) ? Math.round(a.pontuais / checkins(a) * 100) : 0) + '% no horário' },
-  { id: 'constancia', nome: 'Constância', marca: 'Semana cheia', valor: semanasCheias, texto: a => semanasCheias(a) + ' de 6 semanas cheias' },
+  { id: 'presenca', disciplina: true, nome: 'Presença', marca: 'Não falta nunca', valor: checkins, texto: a => checkins(a) + ' treinos' },
+  { id: 'pontual', disciplina: true, nome: 'Pontualidade', marca: 'Sempre no horário', valor: a => checkins(a) ? a.pontuais / checkins(a) : 0, texto: a => (checkins(a) ? Math.round(a.pontuais / checkins(a) * 100) : 0) + '% no horário' },
+  { id: 'constancia', disciplina: true, nome: 'Constância', marca: 'Semana cheia', valor: semanasCheias, texto: a => semanasCheias(a) + ' de 6 semanas cheias' },
   { id: 'forca', nome: 'Força', marca: 'Força bruta', valor: a => relativo(a, 'squat', 'deadlift'), texto: a => 'squat + deadlift ' + vezes(a, 'squat', 'deadlift') },
   { id: 'lpo', nome: 'LPO', marca: 'Barra rápida', valor: a => relativo(a, 'clean', 'snatch'), texto: a => 'clean + snatch ' + vezes(a, 'clean', 'snatch') },
   { id: 'motor', nome: 'Motor', marca: 'Motor ligado', valor: a => -(ultimo(a.testes.bike) + ultimo(a.testes.row)), texto: a => 'bike ' + relogio(ultimo(a.testes.bike)) + ' · row ' + relogio(ultimo(a.testes.row)) },
@@ -423,7 +426,8 @@ function notaDe(atr, a) {
 }
 function notasDe(a) {
   const notas = ATRIBUTOS.map(t => notaDe(t, a));
-  return { notas, geral: Math.round(notas.reduce((x, y) => x + y, 0) / notas.length), forte: ATRIBUTOS[notas.indexOf(Math.max(...notas))] };
+  const media = disc => { const n = notas.filter((_, i) => !!ATRIBUTOS[i].disciplina === disc); return n.reduce((x, y) => x + y, 0) / n.length; };
+  return { notas, geral: Math.round(media(true) * PESO_DISCIPLINA + media(false) * (1 - PESO_DISCIPLINA)), forte: ATRIBUTOS[notas.indexOf(Math.max(...notas))] };
 }
 function classificar(lista, metrica) {
   const m = METRICAS[metrica];
@@ -672,9 +676,12 @@ function cardAtleta(a, comparar) {
     <div class="card-foto">${foto ? `<img src="${foto}" alt="Foto de ${esc(a.nome)}">` : `<div class="ini" aria-hidden="true">${esc(iniciais(a.nome))}</div>`}
       <div class="card-marca">${forte.marca}</div></div>
     <div>${ATRIBUTOS.map((t, i) => {
+      const abre = i === 0 || !!t.disciplina !== !!ATRIBUTOS[i - 1].disciplina;
+      const peso = Math.round((t.disciplina ? PESO_DISCIPLINA : 1 - PESO_DISCIPLINA) * 100);
+      const grupo = abre ? `<div class="grupo"><span>${t.disciplina ? 'Disciplina' : 'Resultados'}</span><span>${peso}% da nota</span></div>` : '';
       let voce = '';
       if (comparar) { const r = duelo(t, a); voce = `<div class="voce">Você: ${esc(t.texto(eu()))} · <b>${r > 0 ? 'você vence' : r < 0 ? 'você perde' : 'empate'}</b></div>`; }
-      return `<div class="atr"><span class="n">${t.nome}</span><span class="m">${esc(t.texto(a))}</span><span class="nota">${notas[i]}</span>
+      return `${grupo}<div class="atr"><span class="n">${t.nome}</span><span class="m">${esc(t.texto(a))}</span><span class="nota">${notas[i]}</span>
         <div class="barra"><i style="width:${notas[i]}%"></i></div>${voce}</div>`;
     }).join('')}</div>
   </article>`;
@@ -685,9 +692,10 @@ function duelo(t, a) { // compara o numero de verdade, nao a nota, porque a nota
 }
 function camadaCard() {
   const a = estado.cardAberto == null ? null : ATLETAS[estado.cardAberto]; if (!a) return '';
-  const r = ATRIBUTOS.map(t => duelo(t, a)), v = r.filter(x => x > 0).length, d = r.filter(x => x < 0).length;
+  // atributo de disciplina vale 2 no placar: os tres juntos (6) superam os cinco de resultado (5)
+  const conta = lado => ATRIBUTOS.reduce((n, t) => n + (duelo(t, a) === lado ? (t.disciplina ? 2 : 1) : 0), 0), v = conta(1), d = conta(-1);
   return `<div class="camada" role="dialog" aria-modal="true" aria-label="Card de ${esc(a.nome)}"><div>
-    ${a.eu ? '' : `<div class="placar">Você <strong>${v} × ${d}</strong> ${esc(primeiroNome(a.nome))}</div>`}
+    ${a.eu ? '' : `<div class="placar">Você <strong>${v} × ${d}</strong> ${esc(primeiroNome(a.nome))}<br><span class="sub" style="color:var(--tinta)">Disciplina vale 2, resultado vale 1</span></div>`}
     ${cardAtleta(a, !a.eu)}
     <button class="btn2" id="fechar-card" type="button" data-acao="fechar-card">Fechar</button></div></div>`;
 }
@@ -710,7 +718,7 @@ function telaPerfil() {
   ${cardAtleta(a, false)}
   <form class="compor"><input class="arquivo" id="arquivo-card" type="file" accept="image/*"><label class="btn2" for="arquivo-card">${estado.fotoCard ? 'Trocar a foto do card' : 'Colocar minha foto no card'}</label>
     ${estado.erroCard ? `<p class="erro">${esc(estado.erroCard)}</p>` : ''}
-    <p class="sub">As notas vão de 40 a 99 e comparam você só com a sua categoria.</p></form>
+    <p class="sub">As notas vão de 40 a 99 e comparam você só com a sua categoria. Disciplina pesa mais que resultado na nota geral.</p></form>
   <section class="cartao">
     <div class="tiles q4">
       <div class="tile"><div class="v destaque">${pontos(a)}</div><div class="l">pontos</div></div>
