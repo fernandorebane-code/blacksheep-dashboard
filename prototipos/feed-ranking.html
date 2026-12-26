@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa define a sua meta, faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), cabecalho fixo em cima, tres abas fixas embaixo.
@@ -167,6 +167,9 @@ tr:last-child td{border-bottom:0;}
 .entrar label{display:flex;flex-direction:column;gap:6px;}
 .erro{color:var(--red);font-size:0.82rem;}
 nav[hidden]{display:none;}
+.meta-form{border-color:var(--border);}
+.meta-form .chip{color:var(--tinta);padding:10px 13px;font-size:0.86rem;}
+.meta-form input[type=date]{background:var(--surface2);border:1px solid var(--border-soft);padding:11px 10px;width:100%;}
 /* desafio da semana */
 .passos{display:flex;flex-direction:column;gap:6px;font-size:0.88rem;}
 .passos div{display:flex;align-items:center;gap:9px;}
@@ -592,6 +595,7 @@ let estado = {
     12: { status: 'aceita', msgs: [{ de: 'ele', texto: 'Fechou o WOD em quanto hoje?' }, { de: 'eu', texto: '14:50. E você?' }, { de: 'ele', texto: '15:12. Semana que vem eu te passo.' }] },
   },
   metaKcal: 2000, calorias: [{ dia: 0, kcal: 512 }, { dia: 1, kcal: 468 }], // segunda e terca ja lancadas, como exemplo
+  meta: null, rascunhoMeta: {}, editandoMeta: false, erroMeta: '',
   desafio: null, desafioEscala: 'Intermediário', desafioDigitado: '', erroDesafio: '',
   ganhas: [], medalhasNovas: [],
   cardAberto: null, fotoCard: null, erroCard: '',
@@ -675,6 +679,53 @@ function camadaMedalha() {
     <p class="alvo">Já está no feed para a turma ver.</p>
     <button class="btn" id="fechar-medalha" type="button" data-acao="fechar-medalha">Continuar</button></div></div></div>`;
 }
+// ---------------------------------------------------------------------------
+// META DO ALUNO: o que ele quer e quantos dias consegue. Cada objetivo aponta
+// para um dado que o app ja tem, para a meta ter progresso e nao virar enfeite.
+// ---------------------------------------------------------------------------
+const OBJETIVOS = {
+  constancia: { nome: 'Treinar com constância' },
+  forca: { nome: 'Ganhar força', testes: ['squat', 'deadlift'], medida: 'Squat e deadlift' },
+  folego: { nome: 'Melhorar o fôlego', testes: ['bike', 'row', 'corrida'], medida: 'Bike, row e run' },
+  lpo: { nome: 'Evoluir no LPO', testes: ['clean', 'snatch'], medida: 'Clean e snatch' },
+  emagrecer: { nome: 'Emagrecer', calorias: true },
+  competir: { nome: 'Competir numa prova', data: true },
+};
+const DIAS_META = [2, 3, 4, 5];
+function diasAte(data) { const [a, m, d] = data.split('-').map(Number), h = new Date(); return Math.round((new Date(a, m - 1, d) - new Date(h.getFullYear(), h.getMonth(), h.getDate())) / 864e5); }
+function perguntaMeta() {
+  const r = estado.rascunhoMeta;
+  return `<form class="compor meta-form" id="form-meta" novalidate>
+    <h2>Qual é a sua meta?</h2>
+    <div class="chips" role="group" aria-label="Sua meta">${Object.keys(OBJETIVOS).map(k => `<button class="chip" type="button" data-acao="meta-objetivo" data-v="${k}" aria-pressed="${r.objetivo === k}">${OBJETIVOS[k].nome}</button>`).join('')}</div>
+    ${r.objetivo === 'competir' ? `<label class="pergunta"><span>Quando é a prova?</span><input id="data-prova" type="date" value="${esc(r.data || '')}"></label>` : ''}
+    <div>Quantos dias por semana você consegue treinar?</div>
+    <div class="chips" role="group" aria-label="Dias por semana">${DIAS_META.map(n => `<button class="chip" type="button" data-acao="meta-dias" data-v="${n}" aria-pressed="${r.dias === n}">${n} dias</button>`).join('')}</div>
+    ${estado.erroMeta ? `<p class="erro">${esc(estado.erroMeta)}</p>` : ''}
+    <button class="btn" type="submit">Salvar minha meta</button>
+    <p class="sub">Sua meta não aparece no feed nem no seu card.</p>
+  </form>`;
+}
+function progressoMeta() {
+  const m = estado.meta, o = OBJETIVOS[m.objetivo], a = eu(), linhas = [];
+  if (o.testes) {
+    const v = o.testes.map(k => evolucaoTeste(k, a.testes[k])).filter(x => x != null), e = v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+    linhas.push(o.medida + ': <strong>' + (e == null ? 'falta o reteste' : (e >= 0 ? '+' : '') + e.toFixed(1).replace('.', ',') + '% desde a semana 1') + '</strong>');
+  }
+  if (o.calorias) linhas.push('Calorias da semana: <strong>' + milhar(kcalSemana(a) || 0) + ' de ' + milhar(estado.metaKcal) + ' kcal</strong>');
+  if (o.data) { const d = diasAte(m.data); linhas.push(d > 0 ? 'Prova em <strong>' + d + (d === 1 ? ' dia' : ' dias') + '</strong>' : d === 0 ? '<strong>A prova é hoje</strong>' : 'A prova já passou. Escolha a próxima meta.'); }
+  return linhas;
+}
+function cartaoMeta() {
+  if (!estado.meta || estado.editandoMeta) return perguntaMeta();
+  const m = estado.meta, dias = diasSemana(eu()), pct = Math.min(100, Math.round(dias / m.dias * 100));
+  return `<section class="cartao"><div class="grupo-med"><span class="rotulo">Minha meta</span><button class="mini" type="button" data-acao="mudar-meta">Mudar</button></div>
+    <h2>${OBJETIVOS[m.objetivo].nome}</h2>
+    <div class="barra" role="progressbar" aria-label="Treinos da semana" aria-valuemin="0" aria-valuemax="${m.dias}" aria-valuenow="${Math.min(dias, m.dias)}"><i style="width:${pct}%"></i></div>
+    <p class="alvo">${dias >= m.dias ? '<strong>Semana cumprida:</strong> ' : ''}<strong>${dias} de ${m.dias}</strong> treinos nesta semana</p>
+    ${progressoMeta().map(l => `<p class="alvo">${l}</p>`).join('')}
+  </section>`;
+}
 function telaFeed() {
   const a = eu(), { pos, lista } = posicaoDe(a, 'pontos');
   const acima = lista[pos - 2];
@@ -697,7 +748,9 @@ function telaFeed() {
       detalhe: m.feito || m.niveis[n - 1] + ' ' + m.un[1], respeitos: 0, comentarios: [] }; }).concat(posts);
   if (estado.soMinhaUnidade) posts = posts.filter(p => ATLETAS[p.autor].unidade === a.unidade);
 
+  const perguntando = !estado.meta || estado.editandoMeta;
   return `
+  ${perguntando ? cartaoMeta() : ''}
   <section class="resumo" aria-label="Seu resumo">
     <div class="resumo-topo">${avatar(a, true)}
       <div class="quem"><div class="nome">${esc(a.nome)}</div><div class="sub">${esc(a.unidade)} · ${esc(a.categoria)}</div></div>
@@ -711,6 +764,7 @@ function telaFeed() {
     <button class="btn" type="button" data-acao="checkin" ${estado.checkin ? 'disabled' : ''}>${estado.checkin ? 'Check-in de hoje feito' : 'Fazer check-in de hoje (+' + ganho + ' pts)'}</button>
     <button class="btn2" type="button" data-acao="ver-desafio">Desafio da semana: ${DESAFIO.nome}</button>
   </section>
+  ${perguntando ? '' : cartaoMeta()}
   ${cartaoCalorias()}
   <form class="compor" id="form-foto">
     ${estado.rascunhoFoto ? `<img src="${estado.rascunhoFoto}" alt="Foto escolhida para postar">
@@ -1000,6 +1054,9 @@ document.addEventListener('click', ev => {
     case 'metrica': estado.metrica = b.dataset.v; break;
     case 'descartar-relogio': estado.fotoRelogio = null; estado.kcalDigitado = ''; estado.erroKcal = ''; break;
     case 'refazer-kcal': estado.calorias = estado.calorias.filter(c => c.dia !== DIA_ATUAL); break;
+    case 'meta-objetivo': estado.rascunhoMeta.objetivo = b.dataset.v; estado.erroMeta = ''; break;
+    case 'meta-dias': estado.rascunhoMeta.dias = +b.dataset.v; estado.erroMeta = ''; break;
+    case 'mudar-meta': estado.rascunhoMeta = Object.assign({}, estado.meta); estado.editandoMeta = true; window.scrollTo(0, 0); break;
     case 'ver-desafio': estado.metrica = 'desafio'; return irPara('ranking');
     case 'refazer-desafio': estado.desafio = null; estado.desafioDigitado = ''; break;
     case 'fechar-medalha': estado.medalhasNovas = []; break;
@@ -1063,6 +1120,7 @@ document.addEventListener('change', ev => {
 document.addEventListener('keydown', ev => { if (ev.key !== 'Escape') return; if (estado.medalhasNovas.length) estado.medalhasNovas = []; else if (estado.cardAberto != null) estado.cardAberto = null; else return; desenhar(); });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'legenda-foto') { estado.legenda = ev.target.value; return; }
+  if (ev.target.id === 'data-prova') { estado.rascunhoMeta.data = ev.target.value; return; }
   if (ev.target.id === 'valor-desafio') { estado.desafioDigitado = ev.target.value; return; }
   if (ev.target.id === 'kcal-treino') { estado.kcalDigitado = ev.target.value; return; }
   if (ev.target.id === 'campo-msg') { estado.rascunhoMsg = ev.target.value; return; }
@@ -1074,6 +1132,13 @@ document.addEventListener('submit', ev => {
     const email = document.getElementById('email-entrar').value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { estado.erroLogin = 'Digite o e-mail completo, como voce@exemplo.com.'; return desenhar(); }
     estado.email = email; estado.erroLogin = ''; return desenhar();
+  }
+  if (ev.target.id === 'form-meta') {
+    ev.preventDefault();
+    const r = estado.rascunhoMeta;
+    estado.erroMeta = !r.objetivo ? 'Escolha a sua meta.' : r.objetivo === 'competir' && !(r.data && diasAte(r.data) > 0) ? 'Coloque a data da prova, a partir de amanhã.' : !r.dias ? 'Escolha quantos dias por semana.' : '';
+    if (!estado.erroMeta) { estado.meta = { objetivo: r.objetivo, dias: r.dias, data: r.objetivo === 'competir' ? r.data : null }; estado.rascunhoMeta = {}; estado.editandoMeta = false; }
+    return desenhar();
   }
   if (ev.target.id === 'form-desafio') {
     ev.preventDefault(); if (estado.desafio != null) return;
