@@ -144,11 +144,7 @@ table{width:100%;border-collapse:collapse;font-size:0.86rem;}
 th{font-size:0.64rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--gray);font-weight:500;text-align:right;padding:6px 6px;border-bottom:1px solid var(--border-soft);}
 th:first-child,td:first-child{text-align:left;padding-left:0;}
 td.num,th{white-space:nowrap;}
-.escala{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;}
-.escala button{background:var(--surface2);border:1px solid var(--border-soft);padding:10px 0;font-family:var(--mono);}
-.escala button[aria-pressed="true"]{background:var(--gold);border-color:var(--acento-borda);color:var(--sobre-acento);font-weight:700;}
 .pergunta{display:flex;flex-direction:column;gap:6px;}
-.pontas{display:flex;justify-content:space-between;font-size:0.7rem;color:var(--gray);}
 td{padding:9px 6px;border-bottom:1px solid var(--border-soft);text-align:right;}
 tr:last-child td{border-bottom:0;}
 .selos{display:flex;flex-wrap:wrap;gap:8px;}
@@ -283,13 +279,6 @@ const FAIXAS_IDADE = ['até 39', '40-44', '45-49', '50-54', '55-59', '60-64', '6
 const faixaIdade = idade => idade < 40 ? FAIXAS_IDADE[0] : FAIXAS_IDADE[Math.min(FAIXAS_IDADE.length - 1, 1 + Math.floor((idade - 40) / 5))];
 // Nivel so define a escala do treino e o protocolo do teste. Nao separa mais o ranking.
 const NIVEIS_TREINO = ['Iniciante', 'Intermediário', 'RX'];
-// Autoavaliacao: as mesmas tres perguntas que relogio e pulseira respondem sozinhos.
-// A pontuacao e por RESPONDER, nunca pela nota: premiar nota alta ensina o aluno a mentir.
-const PERGUNTAS = [
-  { id: 'sono', curto: 'sono', texto: 'Como você dormiu?', min: 'Péssimo', max: 'Muito bem' },
-  { id: 'corpo', curto: 'corpo', texto: 'Como o corpo chegou para treinar?', min: 'Destruído', max: 'Inteiro' },
-  { id: 'esforco', curto: 'esforço', texto: 'Quão difícil foi o treino?', min: 'Leve', max: 'No limite' },
-];
 const DIAS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
 const SEMANA_ATUAL = 5;   // indice 0..5 -> semana 6
 const DIA_ATUAL = 3;      // quinta
@@ -298,7 +287,7 @@ const EU = 0;
 // Principio: disciplina e constancia valem mais que resultado. Um PR (5) vale menos que um dia de treino (10).
 const PESO_DISCIPLINA = 0.7; // na nota geral do card; o resto e resultado
 // Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
-const PONTOS = { checkin: 10, pontual: 2, diario: 3, semanaCheia: 20, pr: 5, evolucao: 2 };
+const PONTOS = { checkin: 10, pontual: 2, semanaCheia: 20, pr: 5, evolucao: 2 };
 const TREINOS_SEMANA_CHEIA = 3;
 // Desafio da semana: um WOD so, igual nas seis unidades, que todos fazem na sua escala.
 // O resultado so vale para quem treinou DESAFIO_DIAS na semana: a disciplina e o ingresso.
@@ -377,7 +366,6 @@ function gerarAtletas() {
       pontuais: Math.round(total * (eu ? 0.8 : entre(0.45, 0.98))),
       prs: inteiro(0, 4),
       menor,
-      diarios: Math.round(total * (eu ? 0.6 : entre(0.15, 0.9))), // dias em que respondeu a autoavaliacao
       testes: gerarTestes(nivel, sexo, idade, peso, fezReteste),
     };
   });
@@ -422,7 +410,7 @@ function sequencia(a) { // semanas seguidas com pelo menos um treino, contando d
 }
 function pontos(a) {
   const e = evolucaoMedia(a);
-  return checkins(a) * PONTOS.checkin + a.pontuais * PONTOS.pontual + a.diarios * PONTOS.diario + semanasCheias(a) * PONTOS.semanaCheia
+  return checkins(a) * PONTOS.checkin + a.pontuais * PONTOS.pontual + semanasCheias(a) * PONTOS.semanaCheia
     + a.prs * PONTOS.pr + Math.max(0, Math.round(e || 0)) * PONTOS.evolucao;
 }
 const milhar = n => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
@@ -498,7 +486,6 @@ const MEDALHAS = [
   { id: 'horario', grupo: 'Disciplina', nome: 'No horário', niveis: [6, 12, 20], un: ['aula no horário', 'aulas no horário'], valor: a => a.pontuais, icone: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2' },
   { id: 'cheia', grupo: 'Disciplina', nome: 'Semana cheia', niveis: [2, 4, 6], un: ['semana cheia', 'semanas cheias'], valor: semanasCheias, icone: 'M5 19v-5M10 19v-8M15 19V8M20 19V5' },
   { id: 'sequencia', grupo: 'Disciplina', nome: 'Sem parar', niveis: [2, 4, 6], un: ['semana seguida', 'semanas seguidas'], valor: sequencia, icone: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-5 1-9z' },
-  { id: 'diario', grupo: 'Disciplina', nome: 'Autoavaliação', niveis: [5, 12, 18], un: ['resposta', 'respostas'], valor: a => a.diarios, icone: 'M3 12h4l2-6 4 12 3-8 1 2h4' },
   { id: 'parceria', grupo: 'Turma', nome: 'Parceria', niveis: [5, 15, 30], un: ['colega apoiado', 'colegas apoiados'], valor: respeitosDados, icone: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 5' },
   { id: 'pr', grupo: 'Resultados', nome: 'Quebra de marca', niveis: [1, 3, 5], un: ['PR', 'PRs'], valor: a => a.prs, icone: 'M3 12h18M6 7v10M18 7v10M9 9v6M15 9v6' },
   { id: 'evolucao', grupo: 'Resultados', nome: 'Evolução', niveis: [2, 5, 8], un: ['%', '%'], valor: a => Math.max(0, evolucaoMedia(a) || 0), icone: 'M4 17l6-6 4 4 6-8M15 7h5v5' },
@@ -610,13 +597,12 @@ let estado = {
   cardAberto: null, fotoCard: null, erroCard: '',
   fotoRelogio: null, kcalDigitado: '', erroKcal: '',
   bloqueados: {}, denuncias: [], conversaAberta: null, denunciando: false, rascunhoMsg: '', erroMsg: '', erroComent: {},
-  diario: {}, diarioFeito: false, email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
+  email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
   soMinhaUnidade: false, metrica: 'pontos', sexo: 'M', idade: 'até 39', unidade: 'Todas' };
 
 function aplicarCheckin() { // o check-in de hoje entra nos dados, e o ranking se refaz sozinho
   const a = eu();
   if (estado.checkin && !a.dias[SEMANA_ATUAL][DIA_ATUAL]) { a.dias[SEMANA_ATUAL][DIA_ATUAL] = true; a.pontuais += 1; }
-  if (estado.diarioFeito && !a.diarioHoje) { a.diarioHoje = true; a.diarios += 1; }
 }
 function guardar() {
   try { localStorage.setItem('bsclub-estado', JSON.stringify(estado)); } catch (e) { /* sem armazenamento: segue sem lembrar */ }
@@ -725,13 +711,6 @@ function telaFeed() {
     <button class="btn" type="button" data-acao="checkin" ${estado.checkin ? 'disabled' : ''}>${estado.checkin ? 'Check-in de hoje feito' : 'Fazer check-in de hoje (+' + ganho + ' pts)'}</button>
     <button class="btn2" type="button" data-acao="ver-desafio">Desafio da semana: ${DESAFIO.nome}</button>
   </section>
-  ${estado.checkin && !estado.diarioFeito ? `<section class="cartao" aria-label="Autoavaliação de hoje">
-    <div class="rotulo">Como foi hoje? Três toques, +${PONTOS.diario} pts</div>
-    ${PERGUNTAS.map(q => `<div class="pergunta"><div>${q.texto}</div>
-      <div class="escala" role="group" aria-label="${q.texto}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-acao="nota" data-q="${q.id}" data-v="${n}" aria-pressed="${estado.diario[q.id] === n}">${n}</button>`).join('')}</div>
-      <div class="pontas"><span>${q.min}</span><span>${q.max}</span></div></div>`).join('')}
-    <button class="btn" type="button" data-acao="salvar-diario" ${PERGUNTAS.every(q => estado.diario[q.id]) ? '' : 'disabled style="background:var(--surface2);color:var(--gray);border-color:var(--border-soft)"'}>Salvar respostas</button>
-  </section>` : ''}
   ${cartaoCalorias()}
   <form class="compor" id="form-foto">
     ${estado.rascunhoFoto ? `<img src="${estado.rascunhoFoto}" alt="Foto escolhida para postar">
@@ -900,13 +879,8 @@ function telaPerfil() {
     <p class="alvo">Evolução média: <strong>${e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'}</strong></p>
   </section>
   <section class="cartao">
-    <div class="rotulo">Autoavaliação</div>
-    <p class="alvo">${estado.diarioFeito ? 'Hoje: ' + PERGUNTAS.map(q => `<strong>${q.curto} ${estado.diario[q.id]}/5</strong>`).join(', ') + '.' : 'Você ainda não respondeu hoje. As perguntas aparecem no feed depois do check-in.'}</p>
-    <p class="alvo">Respondeu em <strong>${a.diarios} de ${checkins(a)}</strong> treinos da temporada.</p>
-  </section>
-  <section class="cartao">
     <div class="rotulo">Relógio e pulseira</div>
-    <p class="alvo">Em breve você conecta seu aparelho, e sono, recuperação e frequência cardíaca entram sozinhos ao lado dos treinos. Quem não tem aparelho continua respondendo as três perguntas.</p>
+    <p class="alvo">Em breve você conecta seu aparelho, e sono, recuperação e frequência cardíaca entram sozinhos ao lado dos treinos.</p>
     <div class="selos"><span class="selo falta">Garmin · em breve</span><span class="selo falta">Whoop · em breve</span><span class="selo falta">Apple Watch · em breve</span></div>
   </section>
   <section class="cartao">
@@ -919,7 +893,6 @@ function telaPerfil() {
     <div class="regras">
       <div><span>Cada treino com check-in</span><span>+${PONTOS.checkin}</span></div>
       <div><span>Check-in no horário da aula</span><span>+${PONTOS.pontual}</span></div>
-      <div><span>Autoavaliação respondida no dia</span><span>+${PONTOS.diario}</span></div>
       <div><span>Semana com ${TREINOS_SEMANA_CHEIA} treinos ou mais</span><span>+${PONTOS.semanaCheia}</span></div>
       <div><span>PR validado pelo coach</span><span>+${PONTOS.pr}</span></div>
       <div><span>Cada 1% de evolução nos testes</span><span>+${PONTOS.evolucao}</span></div>
@@ -1042,8 +1015,6 @@ document.addEventListener('click', ev => {
     case 'desbloquear': delete estado.bloqueados[id]; break;
     case 'denunciar': estado.denunciando = true; break;
     case 'cancelar-denuncia': estado.denunciando = false; break;
-    case 'nota': estado.diario[b.dataset.q] = +b.dataset.v; break;
-    case 'salvar-diario': if (PERGUNTAS.every(q => estado.diario[q.id])) { estado.diarioFeito = true; aplicarCheckin(); } break;
     case 'descartar-foto': estado.rascunhoFoto = null; estado.legenda = ''; break;
     case 'sair': estado.email = null; estado.erroLogin = ''; estado.aba = 'feed'; break;
   }
@@ -1163,6 +1134,9 @@ function iniciar(salvo) {
   let guardado = salvo && Object.keys(salvo).length ? salvo : null;
   if (!guardado) { try { guardado = JSON.parse(localStorage.getItem('bsclub-estado') || 'null'); } catch (e) { guardado = null; } }
   if (guardado && typeof guardado === 'object') estado = Object.assign(estado, guardado);
+  // quem ja usava o prototipo pode ter guardado medalha que nao existe mais
+  const existe = g => MEDALHAS.some(m => m.id === g[0]);
+  estado.ganhas = estado.ganhas.filter(existe); estado.medalhasNovas = estado.medalhasNovas.filter(existe);
   const h = location.hash.slice(1); if (TELAS[h]) estado.aba = h;
   aplicarCheckin();
   desenhar();
