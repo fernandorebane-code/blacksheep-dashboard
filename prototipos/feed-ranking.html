@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução e calorias da semana por categoria e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução e calorias da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), cabecalho fixo em cima, tres abas fixas embaixo.
@@ -77,7 +77,7 @@ nav button[aria-current="page"]{color:var(--acento-texto);border-top-color:var(-
 .chip[aria-pressed="true"]{border-color:var(--acento-borda);color:var(--acento-texto);background:var(--gold-dim);}
 select{background:var(--surface2);border:1px solid var(--border-soft);padding:8px 10px;font-size:0.82rem;max-width:100%;}
 .filtros{display:flex;gap:8px;flex-wrap:wrap;}
-.filtros label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:130px;}
+.filtros label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:100px;}
 
 /* feed */
 .post{background:var(--surface);border:1px solid var(--border-soft);padding:14px;display:flex;flex-direction:column;gap:10px;}
@@ -268,7 +268,12 @@ header,nav{border-color:var(--border-soft);}
 // resultados lancados pelo coach. O resto da pagina nao muda.
 // ---------------------------------------------------------------------------
 const UNIDADES = ['Moema', 'Pinheiros', 'Berrini', 'Itaim', 'Vila Olímpia', 'Alphaville'];
-const CATEGORIAS = ['Iniciante', 'Intermediário', 'RX'];
+// Categoria = sexo + idade, nas faixas de cinco anos do CrossFit Games. Ate 39 anos nao separa por idade.
+const SEXOS = { M: 'Homens', F: 'Mulheres' };
+const FAIXAS_IDADE = ['até 39', '40-44', '45-49', '50-54', '55-59', '60-64', '65-69', '70+'];
+const faixaIdade = idade => idade < 40 ? FAIXAS_IDADE[0] : FAIXAS_IDADE[Math.min(FAIXAS_IDADE.length - 1, 1 + Math.floor((idade - 40) / 5))];
+// Nivel so define a escala do treino e o protocolo do teste. Nao separa mais o ranking.
+const NIVEIS_TREINO = ['Iniciante', 'Intermediário', 'RX'];
 // Autoavaliacao: as mesmas tres perguntas que relogio e pulseira respondem sozinhos.
 // A pontuacao e por RESPONDER, nunca pela nota: premiar nota alta ensina o aluno a mentir.
 const PERGUNTAS = [
@@ -311,16 +316,17 @@ const rnd = sorteador(20270101);
 const entre = (a, b) => a + rnd() * (b - a);
 const inteiro = (a, b) => Math.round(entre(a, b));
 
-// Faixas de demonstracao por categoria. squat = vezes o peso corporal; tempos em segundos.
+// Faixas de demonstracao por nivel. squat = vezes o peso corporal; tempos em segundos.
 const FAIXAS = {
   'Iniciante':     { squat: [0.6, 1.0], bike: [540, 840], row: [520, 660], corrida: [1740, 2400] },
   'Intermediário': { squat: [1.15, 1.6], bike: [420, 600], row: [455, 540], corrida: [1440, 1860] },
   'RX':            { squat: [1.55, 2.1], bike: [300, 430], row: [405, 470], corrida: [1200, 1500] },
 };
-function gerarTestes(categoria, peso, fez) {
-  const f = FAIXAS[categoria], squat = peso * entre(...f.squat), anilha = x => Math.round(x / 2.5) * 2.5;
+function gerarTestes(nivel, sexo, idade, peso, fez) {
+  const lento = (sexo === 'F' ? 1.1 : 1) * (1 + Math.max(0, idade - 35) * 0.006), forte = (sexo === 'F' ? 0.8 : 1) * (1 - Math.max(0, idade - 35) * 0.008);
+  const f = FAIXAS[nivel], squat = peso * forte * entre(...f.squat), anilha = x => Math.round(x / 2.5) * 2.5;
   const carga = fator => { const ini = squat * fator * entre(0.92, 1.08); return { ini: anilha(ini), fim: fez ? anilha(ini * entre(0.98, 1.13)) : null }; };
-  const tempo = faixa => { const ini = inteiro(...faixa); return { ini, fim: fez ? Math.round(ini * entre(0.89, 1.02)) : null }; };
+  const tempo = faixa => { const ini = Math.round(inteiro(...faixa) * lento); return { ini, fim: fez ? Math.round(ini * entre(0.89, 1.02)) : null }; };
   return { clean: carga(0.72), snatch: carga(0.56), squat: carga(1), deadlift: carga(1.22), bike: tempo(f.bike), row: tempo(f.row), corrida: tempo(f.corrida) };
 }
 function gerarAtletas() {
@@ -340,18 +346,21 @@ function gerarAtletas() {
     }
     const total = dias.flat().filter(Boolean).length;
     const fezReteste = eu || rnd() > 0.2;
-    const categoria = eu ? 'Intermediário' : CATEGORIAS[Math.floor(rnd() * 3)];
-    const peso = eu ? 78 : inteiro(55, 95); // so para calcular a forca relativa; nunca aparece na tela
+    const nivel = eu ? 'Intermediário' : NIVEIS_TREINO[Math.floor(rnd() * 3)];
+    const sexo = i % 2 ? 'F' : 'M'; // a lista de nomes alterna homem e mulher
+    const menor = !eu && i % 13 === 5; // sem mensagem privada, nos dois sentidos
+    const idade = eu ? 34 : menor ? 16 : rnd() < 0.6 ? inteiro(19, 39) : inteiro(40, 66);
+    const peso = eu ? 78 : sexo === 'F' ? inteiro(52, 74) : inteiro(66, 96); // so para a forca relativa; nunca aparece na tela
     return {
       id: i, nome, eu,
-      unidade: eu ? 'Moema' : UNIDADES[i % UNIDADES.length],
-      categoria, peso,
+      unidade: eu ? 'Moema' : UNIDADES[Math.floor(i / 2) % UNIDADES.length],
+      nivel, sexo, idade, peso, categoria: SEXOS[sexo] + ' ' + faixaIdade(idade),
       dias,
       pontuais: Math.round(total * (eu ? 0.8 : entre(0.45, 0.98))),
       prs: inteiro(0, 4),
-      menor: !eu && i % 13 === 5, // aluno menor de idade: sem mensagem privada, nos dois sentidos
+      menor,
       diarios: Math.round(total * (eu ? 0.6 : entre(0.15, 0.9))), // dias em que respondeu a autoavaliacao
-      testes: gerarTestes(categoria, peso, fezReteste),
+      testes: gerarTestes(nivel, sexo, idade, peso, fezReteste),
     };
   });
 }
@@ -366,7 +375,7 @@ const TESTES = {
   corrida: { nome: '5 km run', menorMelhor: true },
 };
 // Iniciante nao testa maximo de uma repeticao: usa a maior carga de 5 repeticoes, com tecnica limpa.
-const repsTeste = categoria => categoria === 'Iniciante' ? '5 reps' : '1RM';
+const repsTeste = nivel => nivel === 'Iniciante' ? '5 reps' : '1RM';
 const valorTeste = (k, v) => TESTES[k].carga ? String(v).replace('.', ',') + ' kg' : relogio(v);
 
 // ---------------------------------------------------------------------------
@@ -417,8 +426,8 @@ const METRICAS = {
 };
 // ---------------------------------------------------------------------------
 // CARD DO ATLETA: oito atributos, todos saidos de dado que o app ja tem.
-// valor = maior e melhor. A nota vai de 40 a 99 comparando so com a propria
-// categoria: o iniciante nao vira um card fraco por causa do RX.
+// valor = maior e melhor. A nota vai de 40 a 99. Disciplina compara com todo
+// mundo; resultado compara so com gente do mesmo sexo, idade e nivel.
 // ---------------------------------------------------------------------------
 const ultimo = t => t.fim == null ? t.ini : t.fim;
 // Carga dividida pelo peso corporal: aluno leve e pesado ficam comparaveis, e o card nao revela o peso de ninguem.
@@ -434,9 +443,14 @@ const ATRIBUTOS = [
   { id: 'folego', nome: 'Fôlego', marca: 'Fôlego de sobra', valor: a => -ultimo(a.testes.corrida), texto: a => '5 km em ' + relogio(ultimo(a.testes.corrida)) },
   { id: 'evolucao', nome: 'Evolução', marca: 'Em ascensão', valor: evolucaoMedia, texto: a => { const e = evolucaoMedia(a); return e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'; } },
 ];
+const MINIMO_PARES = 5; // com menos gente que isso a nota nao diz nada, entao abre a idade e depois o nivel
+function paresDe(a) {
+  const grupos = [x => x.categoria === a.categoria && x.nivel === a.nivel, x => x.sexo === a.sexo && x.nivel === a.nivel, x => x.sexo === a.sexo];
+  return grupos.map(g => ATLETAS.filter(g)).find(l => l.length >= MINIMO_PARES) || ATLETAS.filter(grupos[2]);
+}
 function notaDe(atr, a) {
   const v = atr.valor(a); if (v == null) return 40;
-  const todos = ATLETAS.filter(x => x.categoria === a.categoria).map(atr.valor).filter(x => x != null);
+  const todos = (atr.disciplina ? ATLETAS : paresDe(a)).map(atr.valor).filter(x => x != null);
   const min = Math.min(...todos), max = Math.max(...todos);
   return max === min ? 70 : Math.round(40 + (v - min) / (max - min) * 59);
 }
@@ -501,7 +515,7 @@ function gerarFeed(atletas) {
     const p = { id: 'p' + i, autor: a.id, tipo, quando: quando[i], respeitos: inteiro(2, 31), comentarios: [] };
     if (tipo === 'treino') {
       p.titulo = 'Fez o WOD do dia'; p.marca = relogio(inteiro(11 * 60, 22 * 60));
-      p.detalhe = WOD_HOJE + ' · ' + (a.categoria === 'RX' ? 'RX' : 'escala ' + a.categoria.toLowerCase());
+      p.detalhe = WOD_HOJE + ' · ' + (a.nivel === 'RX' ? 'RX' : 'escala ' + a.nivel.toLowerCase());
     } else if (tipo === 'medalha') {
       const m = MEDALHAS.filter(x => x.grupo === 'Disciplina').sort((x, y) => nivelDe(y, a) - nivelDe(x, a))[0], n = Math.max(1, nivelDe(m, a));
       p.titulo = 'Ganhou uma medalha'; p.marca = nomeMedalha(m, n); p.medalha = [m.id, n]; p.detalhe = m.niveis[n - 1] + ' ' + m.un[1] + ' na temporada';
@@ -571,7 +585,7 @@ let estado = {
   fotoRelogio: null, kcalDigitado: '', erroKcal: '',
   bloqueados: {}, denuncias: [], conversaAberta: null, denunciando: false, rascunhoMsg: '', erroMsg: '', erroComent: {},
   diario: {}, diarioFeito: false, email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
-  soMinhaUnidade: false, metrica: 'pontos', categoria: 'Intermediário', unidade: 'Todas' };
+  soMinhaUnidade: false, metrica: 'pontos', sexo: 'M', idade: 'até 39', unidade: 'Todas' };
 
 function aplicarCheckin() { // o check-in de hoje entra nos dados, e o ranking se refaz sozinho
   const a = eu();
@@ -734,7 +748,8 @@ function cartaoPost(p) {
 
 function telaRanking() {
   const m = METRICAS[estado.metrica];
-  let lista = ATLETAS.filter(a => a.categoria === estado.categoria);
+  let lista = ATLETAS.filter(a => a.sexo === estado.sexo);
+  if (estado.idade !== 'Todas') lista = lista.filter(a => faixaIdade(a.idade) === estado.idade);
   if (estado.unidade !== 'Todas') lista = lista.filter(a => a.unidade === estado.unidade);
   lista = classificar(lista, estado.metrica);
   const opcoes = (itens, atual) => itens.map(i => `<option${i === atual ? ' selected' : ''}>${esc(i)}</option>`).join('');
@@ -745,7 +760,8 @@ function telaRanking() {
   </div>
   <p class="explica">${m.explica}</p>
   <div class="filtros">
-    <label><span class="rotulo">Categoria</span><select id="sel-categoria" data-campo="categoria">${opcoes(CATEGORIAS, estado.categoria)}</select></label>
+    <label><span class="rotulo">Categoria</span><select id="sel-sexo" data-campo="sexo">${Object.keys(SEXOS).map(k => `<option value="${k}"${k === estado.sexo ? ' selected' : ''}>${SEXOS[k]}</option>`).join('')}</select></label>
+    <label><span class="rotulo">Idade</span><select id="sel-idade" data-campo="idade">${opcoes(['Todas'].concat(FAIXAS_IDADE), estado.idade)}</select></label>
     <label><span class="rotulo">Unidade</span><select id="sel-unidade" data-campo="unidade">${opcoes(['Todas'].concat(UNIDADES), estado.unidade)}</select></label>
   </div>
   <div class="lista">
@@ -757,7 +773,7 @@ function telaRanking() {
         <button type="button" class="quem" data-acao="abrir-card" data-id="${a.id}" aria-label="Ver o card de ${esc(a.nome)}"><div class="nome">${esc(a.nome)}${a.eu ? ' (você)' : ''}</div><div class="sub">${esc(a.unidade)} · ${esc(m.sub(a))}</div></button>
         <div class="valor"><div class="v${cor}">${esc(txt)}</div></div>
       </div>`;
-    }).join('') || '<div class="linha"><div class="quem sub">Nenhum aluno desta categoria nesta unidade.</div></div>'}
+    }).join('') || '<div class="linha"><div class="quem sub">Nenhum aluno nesta categoria ainda.</div></div>'}
   </div>`;
 }
 
@@ -801,7 +817,7 @@ function telaPerfil() {
     `<div class="cel${d ? ' sim' : ''}${d === null ? ' futuro' : ''}${s === SEMANA_ATUAL && i === DIA_ATUAL ? ' hoje' : ''}" title="Semana ${s + 1}, ${DIAS[i]}: ${d === null ? 'ainda não chegou' : d ? 'treinou' : 'não treinou'}"></div>`).join('')).join('');
   const linhasTeste = Object.keys(TESTES).map(k => {
     const t = a.testes[k], e = evolucaoTeste(k, t), f = v => valorTeste(k, v);
-    return `<tr><td>${TESTES[k].nome}${TESTES[k].carga ? ' <span class="sub">' + repsTeste(a.categoria) + '</span>' : ''}</td><td class="num">${f(t.ini)}</td><td class="num">${t.fim == null ? '–' : f(t.fim)}</td>
+    return `<tr><td>${TESTES[k].nome}${TESTES[k].carga ? ' <span class="sub">' + repsTeste(a.nivel) + '</span>' : ''}</td><td class="num">${f(t.ini)}</td><td class="num">${t.fim == null ? '–' : f(t.fim)}</td>
       <td class="num" style="color:${e == null ? 'var(--gray)' : e >= 0 ? 'var(--green)' : 'var(--red)'}">${e == null ? '–' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'}</td></tr>`;
   }).join('');
   const e = evolucaoMedia(a);
@@ -809,7 +825,7 @@ function telaPerfil() {
   ${cardAtleta(a, false)}
   <form class="compor"><input class="arquivo" id="arquivo-card" type="file" accept="image/*"><label class="btn2" for="arquivo-card">${estado.fotoCard ? 'Trocar a foto do card' : 'Colocar minha foto no card'}</label>
     ${estado.erroCard ? `<p class="erro">${esc(estado.erroCard)}</p>` : ''}
-    <p class="sub">As notas vão de 40 a 99 e comparam você só com a sua categoria. Disciplina pesa mais que resultado na nota geral.</p></form>
+    <p class="sub">As notas vão de 40 a 99. Disciplina compara você com todo mundo e pesa mais. Resultado compara só com gente do seu sexo, da sua idade e do seu nível; se houver menos de cinco pessoas, a idade se junta.</p></form>
   ${secaoMedalhas(a)}
   <section class="cartao">
     <div class="tiles q4">
@@ -826,7 +842,7 @@ function telaPerfil() {
     <div class="legenda"><span><i class="sim"></i>Treinou</span><span><i></i>Não treinou</span><span>${a.pontuais} de ${checkins(a)} no horário</span></div>
   </section>
   <section class="cartao">
-    <div class="rotulo">Testes da temporada</div>
+    <div class="grupo-med"><span class="rotulo">Testes da temporada</span><span class="sub">Nível ${esc(a.nivel.toLowerCase())}</span></div>
     <div class="tabela"><table><thead><tr><th>Teste</th><th>Sem 1</th><th>Sem 6</th><th>Evolução</th></tr></thead><tbody>${linhasTeste}</tbody></table></div>
     <p class="alvo">Evolução média: <strong>${e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'}</strong></p>
   </section>
