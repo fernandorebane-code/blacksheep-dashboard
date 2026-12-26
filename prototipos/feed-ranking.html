@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução e calorias da semana por categoria e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com seis atributos e nota, para comparar com o próprio. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução e calorias da semana por categoria e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, para comparar com o próprio. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), cabecalho fixo em cima, tres abas fixas embaixo.
@@ -292,6 +292,18 @@ const rnd = sorteador(20270101);
 const entre = (a, b) => a + rnd() * (b - a);
 const inteiro = (a, b) => Math.round(entre(a, b));
 
+// Faixas de demonstracao por categoria. squat = vezes o peso corporal; tempos em segundos.
+const FAIXAS = {
+  'Iniciante':     { squat: [0.6, 1.0], bike: [540, 840], row: [520, 660], corrida: [1740, 2400] },
+  'Intermediário': { squat: [1.15, 1.6], bike: [420, 600], row: [455, 540], corrida: [1440, 1860] },
+  'RX':            { squat: [1.55, 2.1], bike: [300, 430], row: [405, 470], corrida: [1200, 1500] },
+};
+function gerarTestes(categoria, peso, fez) {
+  const f = FAIXAS[categoria], squat = peso * entre(...f.squat), anilha = x => Math.round(x / 2.5) * 2.5;
+  const carga = fator => { const ini = squat * fator * entre(0.92, 1.08); return { ini: anilha(ini), fim: fez ? anilha(ini * entre(0.98, 1.13)) : null }; };
+  const tempo = faixa => { const ini = inteiro(...faixa); return { ini, fim: fez ? Math.round(ini * entre(0.89, 1.02)) : null }; };
+  return { clean: carga(0.72), snatch: carga(0.56), squat: carga(1), deadlift: carga(1.22), bike: tempo(f.bike), row: tempo(f.row), corrida: tempo(f.corrida) };
+}
 function gerarAtletas() {
   return NOMES.map((nome, i) => {
     const eu = i === EU;
@@ -308,32 +320,35 @@ function gerarAtletas() {
       dias.push(semana);
     }
     const total = dias.flat().filter(Boolean).length;
-    const teste = (ini, fez) => fez ? { ini, fim: Math.round(ini * (1 + entre(-0.03, 0.22))) } : { ini, fim: null };
     const fezReteste = eu || rnd() > 0.2;
-    const corrida = inteiro(13 * 60, 21 * 60);
+    const categoria = eu ? 'Intermediário' : CATEGORIAS[Math.floor(rnd() * 3)];
+    const peso = eu ? 78 : inteiro(55, 95); // so para calcular a forca relativa; nunca aparece na tela
     return {
       id: i, nome, eu,
       unidade: eu ? 'Moema' : UNIDADES[i % UNIDADES.length],
-      categoria: eu ? 'Intermediário' : CATEGORIAS[Math.floor(rnd() * 3)],
+      categoria, peso,
       dias,
       pontuais: Math.round(total * (eu ? 0.8 : entre(0.45, 0.98))),
       prs: inteiro(0, 4),
       menor: !eu && i % 13 === 5, // aluno menor de idade: sem mensagem privada, nos dois sentidos
       diarios: Math.round(total * (eu ? 0.6 : entre(0.15, 0.9))), // dias em que respondeu a autoavaliacao
-      testes: {
-        burpees: teste(inteiro(38, 92), fezReteste),
-        calorias: teste(inteiro(45, 110), fezReteste),
-        corrida: fezReteste ? { ini: corrida, fim: Math.round(corrida * (1 - entre(-0.02, 0.12))) } : { ini: corrida, fim: null },
-      },
+      testes: gerarTestes(categoria, peso, fezReteste),
     };
   });
 }
 
 const TESTES = {
-  burpees: { nome: 'Burpees em 5 min', un: 'reps', menorMelhor: false },
-  calorias: { nome: 'Calorias em 5 min', un: 'cal', menorMelhor: false },
-  corrida: { nome: 'Corrida de 3 km', un: '', menorMelhor: true },
+  clean: { nome: 'Clean', carga: true },
+  snatch: { nome: 'Snatch', carga: true },
+  squat: { nome: 'Back squat', carga: true },
+  deadlift: { nome: 'Deadlift', carga: true },
+  bike: { nome: '100 cal bike', menorMelhor: true },
+  row: { nome: '2.000 m row', menorMelhor: true },
+  corrida: { nome: '5 km run', menorMelhor: true },
 };
+// Iniciante nao testa maximo de uma repeticao: usa a maior carga de 5 repeticoes, com tecnica limpa.
+const repsTeste = categoria => categoria === 'Iniciante' ? '5 reps' : '1RM';
+const valorTeste = (k, v) => TESTES[k].carga ? String(v).replace('.', ',') + ' kg' : relogio(v);
 
 // ---------------------------------------------------------------------------
 // CALCULOS
@@ -374,25 +389,30 @@ const METRICAS = {
     explica: 'Quem mais treinou na temporada. Conta um check-in por dia.' },
   evolucao: { rotulo: 'Evolução', valor: a => { const e = evolucaoMedia(a); return e == null ? -Infinity : e; },
     texto: a => { const e = evolucaoMedia(a); return e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'; },
-    sub: a => { const t = a.testes.burpees; return 'burpees ' + t.ini + (t.fim == null ? '' : ' → ' + t.fim); },
-    explica: 'Melhora média nos três testes, do começo ao fim da temporada. Cada um compete com o próprio resultado.' },
+    sub: a => { const t = a.testes.squat; return 'back squat ' + valorTeste('squat', t.ini) + (t.fim == null ? '' : ' → ' + valorTeste('squat', t.fim)); },
+    explica: 'Melhora média nos sete testes, do começo ao fim da temporada. Cada um compete com o próprio resultado.' },
   calorias: { rotulo: 'Calorias', valor: a => { const k = kcalSemana(a); return k == null ? -1 : k; },
     texto: a => { const k = kcalSemana(a); return k == null ? 'sem foto' : milhar(k) + ' kcal'; },
     sub: a => { const k = kcalSemana(a); return k == null ? 'meta de ' + milhar(metaKcal(a)) : Math.round(k / metaKcal(a) * 100) + '% da meta de ' + milhar(metaKcal(a)); },
     explica: 'Calorias ativas dos treinos desta semana. Só entra o que tem foto do relógio. Zera toda segunda-feira.' },
 };
 // ---------------------------------------------------------------------------
-// CARD DO ATLETA: seis atributos, todos saidos de dado que o app ja tem.
+// CARD DO ATLETA: oito atributos, todos saidos de dado que o app ja tem.
 // valor = maior e melhor. A nota vai de 40 a 99 comparando so com a propria
 // categoria: o iniciante nao vira um card fraco por causa do RX.
 // ---------------------------------------------------------------------------
 const ultimo = t => t.fim == null ? t.ini : t.fim;
+// Carga dividida pelo peso corporal: aluno leve e pesado ficam comparaveis, e o card nao revela o peso de ninguem.
+const relativo = (a, x, y) => Math.round((ultimo(a.testes[x]) + ultimo(a.testes[y])) / a.peso * 10) / 10;
+const vezes = (a, x, y) => relativo(a, x, y).toFixed(1).replace('.', ',') + '× o peso';
 const ATRIBUTOS = [
   { id: 'presenca', nome: 'Presença', marca: 'Não falta nunca', valor: checkins, texto: a => checkins(a) + ' treinos' },
   { id: 'pontual', nome: 'Pontualidade', marca: 'Sempre no horário', valor: a => checkins(a) ? a.pontuais / checkins(a) : 0, texto: a => (checkins(a) ? Math.round(a.pontuais / checkins(a) * 100) : 0) + '% no horário' },
   { id: 'constancia', nome: 'Constância', marca: 'Semana cheia', valor: semanasCheias, texto: a => semanasCheias(a) + ' de 6 semanas cheias' },
-  { id: 'motor', nome: 'Motor', marca: 'Motor ligado', valor: a => ultimo(a.testes.calorias), texto: a => ultimo(a.testes.calorias) + ' cal em 5 min' },
-  { id: 'folego', nome: 'Fôlego', marca: 'Fôlego de sobra', valor: a => -ultimo(a.testes.corrida), texto: a => '3 km em ' + relogio(ultimo(a.testes.corrida)) },
+  { id: 'forca', nome: 'Força', marca: 'Força bruta', valor: a => relativo(a, 'squat', 'deadlift'), texto: a => 'squat + deadlift ' + vezes(a, 'squat', 'deadlift') },
+  { id: 'lpo', nome: 'LPO', marca: 'Barra rápida', valor: a => relativo(a, 'clean', 'snatch'), texto: a => 'clean + snatch ' + vezes(a, 'clean', 'snatch') },
+  { id: 'motor', nome: 'Motor', marca: 'Motor ligado', valor: a => -(ultimo(a.testes.bike) + ultimo(a.testes.row)), texto: a => 'bike ' + relogio(ultimo(a.testes.bike)) + ' · row ' + relogio(ultimo(a.testes.row)) },
+  { id: 'folego', nome: 'Fôlego', marca: 'Fôlego de sobra', valor: a => -ultimo(a.testes.corrida), texto: a => '5 km em ' + relogio(ultimo(a.testes.corrida)) },
   { id: 'evolucao', nome: 'Evolução', marca: 'Em ascensão', valor: evolucaoMedia, texto: a => { const e = evolucaoMedia(a); return e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'; } },
 ];
 function notaDe(atr, a) {
@@ -416,7 +436,7 @@ function classificar(lista, metrica) {
 const WOD_HOJE = '5 rounds: 400 m de corrida, 15 wall balls, 10 pull-ups';
 function gerarFeed(atletas) {
   const quando = ['há 8 min', 'há 25 min', 'há 40 min', 'há 1 h', 'há 1 h', 'há 2 h', 'há 3 h', 'há 3 h', 'há 5 h', 'há 6 h', 'ontem', 'ontem', 'ontem', 'há 2 dias'];
-  const levantamentos = ['Clean', 'Back squat', 'Deadlift', 'Snatch', 'Push press'];
+  const levantamentos = ['clean', 'squat', 'deadlift', 'snatch'];
   const falas = ['Boa, monstro!', 'Semana que vem eu te pego.', 'Isso aí, constância.', 'Que tempo é esse?', 'Orgulho da turma das 6h.', 'Bora pro reteste.'];
   const tipos = ['treino', 'pr', 'treino', 'teste', 'treino', 'sequencia', 'treino', 'pr', 'treino', 'teste', 'treino', 'sequencia', 'treino', 'treino'];
   const outros = atletas.filter(a => !a.eu);
@@ -427,12 +447,12 @@ function gerarFeed(atletas) {
       p.titulo = 'Fez o WOD do dia'; p.marca = relogio(inteiro(11 * 60, 22 * 60));
       p.detalhe = WOD_HOJE + ' · ' + (a.categoria === 'RX' ? 'RX' : 'escala ' + a.categoria.toLowerCase());
     } else if (tipo === 'pr') {
-      const kg = inteiro(8, 28) * 5, mov = levantamentos[i % levantamentos.length];
-      p.titulo = 'PR novo no ' + mov.toLowerCase(); p.marca = kg + ' kg'; p.detalhe = '+5 kg sobre a marca anterior · +' + PONTOS.pr + ' pts';
+      const k = levantamentos[i % levantamentos.length], kg = ultimo(a.testes[k]);
+      p.titulo = 'PR novo no ' + TESTES[k].nome.toLowerCase(); p.marca = valorTeste(k, kg); p.detalhe = '+5 kg sobre a marca anterior · +' + PONTOS.pr + ' pts';
     } else if (tipo === 'teste') {
-      const t = a.testes.burpees, fim = t.fim == null ? Math.round(t.ini * 1.1) : t.fim;
-      p.titulo = 'Refez o teste de burpees'; p.marca = t.ini + ' → ' + fim;
-      p.detalhe = 'Burpees em 5 min · ' + ((fim - t.ini) / t.ini * 100).toFixed(0) + '% sobre a semana 1';
+      const k = i % 2 ? 'row' : 'corrida', t = a.testes[k], fim = t.fim == null || t.fim >= t.ini ? Math.round(t.ini * 0.95) : t.fim;
+      p.titulo = 'Refez o teste de ' + TESTES[k].nome; p.marca = relogio(t.ini) + ' → ' + relogio(fim);
+      p.detalhe = ((t.ini - fim) / t.ini * 100).toFixed(0) + '% mais rápido que na semana 1';
     } else {
       const n = Math.max(3, sequencia(a) + inteiro(2, 9));
       p.titulo = 'Fechou mais uma semana treinando'; p.marca = n + ' semanas'; p.detalhe = 'Seguidas, sem ficar uma semana inteira fora';
@@ -481,7 +501,7 @@ const MOTIVOS_DENUNCIA = ['Insistência ou assédio', 'Ofensa', 'Conteúdo sexua
 let estado = {
   // conversas: 'recebido' = pediram para falar comigo; 'enviado' = eu pedi e espero; 'aceita'; 'recusada'
   conversas: {
-    7: { status: 'recebido', msgs: [{ de: 'ele', texto: 'Oi, Caio! Vi que você também treina às 6h em Moema. Vamos fazer o reteste de burpees juntos no sábado?' }] },
+    7: { status: 'recebido', msgs: [{ de: 'ele', texto: 'Oi, Caio! Vi que você também treina às 6h em Moema. Vamos fazer o reteste dos 5 km juntos no sábado?' }] },
     12: { status: 'aceita', msgs: [{ de: 'ele', texto: 'Fechou o WOD em quanto hoje?' }, { de: 'eu', texto: '14:50. E você?' }, { de: 'ele', texto: '15:12. Semana que vem eu te passo.' }] },
   },
   metaKcal: 2000, calorias: [{ dia: 0, kcal: 512 }, { dia: 1, kcal: 468 }], // segunda e terca ja lancadas, como exemplo
@@ -677,13 +697,13 @@ function telaPerfil() {
   const cal = a.dias.map((sem, s) => `<div class="sem">Sem ${s + 1}</div>` + sem.map((d, i) =>
     `<div class="cel${d ? ' sim' : ''}${d === null ? ' futuro' : ''}${s === SEMANA_ATUAL && i === DIA_ATUAL ? ' hoje' : ''}" title="Semana ${s + 1}, ${DIAS[i]}: ${d === null ? 'ainda não chegou' : d ? 'treinou' : 'não treinou'}"></div>`).join('')).join('');
   const linhasTeste = Object.keys(TESTES).map(k => {
-    const t = a.testes[k], e = evolucaoTeste(k, t), f = v => k === 'corrida' ? relogio(v) : String(v);
-    return `<tr><td>${TESTES[k].nome}${TESTES[k].un ? ' (' + TESTES[k].un + ')' : ''}</td><td class="num">${f(t.ini)}</td><td class="num">${t.fim == null ? '–' : f(t.fim)}</td>
+    const t = a.testes[k], e = evolucaoTeste(k, t), f = v => valorTeste(k, v);
+    return `<tr><td>${TESTES[k].nome}${TESTES[k].carga ? ' <span class="sub">' + repsTeste(a.categoria) + '</span>' : ''}</td><td class="num">${f(t.ini)}</td><td class="num">${t.fim == null ? '–' : f(t.fim)}</td>
       <td class="num" style="color:${e == null ? 'var(--gray)' : e >= 0 ? 'var(--green)' : 'var(--red)'}">${e == null ? '–' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'}</td></tr>`;
   }).join('');
   const selos = [
     ['Primeiro PR da temporada', a.prs >= 1], ['10 treinos no horário', a.pontuais >= 10], ['4 semanas seguidas', sequencia(a) >= 4],
-    ['3 semanas cheias', semanasCheias(a) >= 3], ['Refez os três testes', Object.values(a.testes).every(t => t.fim != null)], ['Temporada sem falhar semana', sequencia(a) >= 6],
+    ['3 semanas cheias', semanasCheias(a) >= 3], ['Refez os sete testes', Object.values(a.testes).every(t => t.fim != null)], ['Temporada sem falhar semana', sequencia(a) >= 6],
   ];
   const e = evolucaoMedia(a);
   return `
