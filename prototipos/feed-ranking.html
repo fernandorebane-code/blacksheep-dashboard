@@ -305,13 +305,13 @@ const EU = 0;
 // Principio: disciplina e constancia valem mais que resultado. Um PR (5) vale menos que um dia de treino (10).
 const PESO_DISCIPLINA = 0.7; // na nota geral do card; o resto e resultado
 // Regras de pontuacao: um lugar so, usado no calculo e na tela "Como os pontos sao contados".
-const PONTOS = { checkin: 10, pontual: 2, semanaCheia: 20, pr: 5, evolucao: 2, metaPorDia: 5 };
+const PONTOS = { checkin: 10, semanaCheia: 20, pr: 5, evolucao: 2, metaPorDia: 5 };
 // Meta da semana cumprida vale 5 pontos por dia prometido: quem se compromete com 5 dias
 // ganha mais do que quem promete 2, entao baixar a meta nao e atalho.
 const pontosMetaSemana = dias => dias * PONTOS.metaPorDia;
 // Faixas de premio da temporada. Todo mundo que chega ganha, nao so o primeiro lugar.
 // O que se ganha em cada uma e decisao do dono (a Lojinha ja tem o SheepCoins para isso).
-const PREMIOS = [{ pts: 200, nome: 'Prêmio 1' }, { pts: 350, nome: 'Prêmio 2' }, { pts: 500, nome: 'Prêmio 3' }];
+const PREMIOS = [{ pts: 200, nome: 'Prêmio 1' }, { pts: 350, nome: 'Prêmio 2' }, { pts: 450, nome: 'Prêmio 3' }];
 const TREINOS_SEMANA_CHEIA = 3;
 // Desafio da semana: um WOD so, igual nas seis unidades, que todos fazem na sua escala.
 // O resultado so vale para quem treinou DESAFIO_DIAS na semana: a disciplina e o ingresso.
@@ -387,7 +387,6 @@ function gerarAtletas() {
       unidade: eu ? 'Moema' : UNIDADES[Math.floor(i / 2) % UNIDADES.length],
       nivel, sexo, idade, peso, categoria: SEXOS[sexo] + ' ' + faixaIdade(idade),
       dias,
-      pontuais: Math.round(total * (eu ? 0.8 : entre(0.45, 0.98))),
       prs: inteiro(0, 4),
       menor,
       testes: gerarTestes(nivel, sexo, idade, peso, fezReteste),
@@ -438,7 +437,7 @@ const metasCumpridas = a => a.eu ? estado.metaCumpridas : a.metaCumpridas;
 const pontosMeta = a => metasCumpridas(a).reduce((t, m) => t + m.pts, 0);
 function pontos(a) {
   const e = evolucaoMedia(a);
-  return checkins(a) * PONTOS.checkin + a.pontuais * PONTOS.pontual + semanasCheias(a) * PONTOS.semanaCheia
+  return checkins(a) * PONTOS.checkin + semanasCheias(a) * PONTOS.semanaCheia
     + a.prs * PONTOS.pr + Math.max(0, Math.round(e || 0)) * PONTOS.evolucao
     + pontosMeta(a);
 }
@@ -453,7 +452,7 @@ const METRICAS = {
     explica: 'Um WOD igual nas seis unidades. RX fica na frente das outras escalas. Só vale para quem treinou ' + DESAFIO_DIAS + ' dias na semana. Fecha domingo.' },
   pontos: { rotulo: 'Pontos', valor: pontos, texto: a => pontos(a) + ' pts', sub: a => checkins(a) + ' treinos · ' + a.prs + ' PRs',
     explica: 'Disciplina vale mais que resultado: um dia de treino vale o dobro de um PR.' },
-  frequencia: { rotulo: 'Frequência', valor: checkins, texto: a => checkins(a) + ' treinos', sub: a => a.pontuais + ' no horário · ' + sequencia(a) + ' sem. seguidas',
+  frequencia: { rotulo: 'Frequência', valor: checkins, texto: a => checkins(a) + ' treinos', sub: a => a.unidade + ' · ' + sequencia(a) + ' sem. seguidas',
     explica: 'Quem mais treinou na temporada. Conta um check-in por dia.' },
   evolucao: { rotulo: 'Evolução', valor: a => { const e = evolucaoMedia(a); return e == null ? -Infinity : e; },
     texto: a => { const e = evolucaoMedia(a); return e == null ? 'sem reteste' : (e >= 0 ? '+' : '') + e.toFixed(1) + '%'; },
@@ -475,7 +474,6 @@ const relativo = (a, x, y) => Math.round((ultimo(a.testes[x]) + ultimo(a.testes[
 const vezes = (a, x, y) => relativo(a, x, y).toFixed(1).replace('.', ',') + '× o peso';
 const ATRIBUTOS = [
   { id: 'presenca', disciplina: true, nome: 'Presença', marca: 'Não falta nunca', valor: checkins, texto: a => checkins(a) + ' treinos' },
-  { id: 'pontual', disciplina: true, nome: 'Pontualidade', marca: 'Sempre no horário', valor: a => checkins(a) ? a.pontuais / checkins(a) : 0, texto: a => (checkins(a) ? Math.round(a.pontuais / checkins(a) * 100) : 0) + '% no horário' },
   { id: 'constancia', disciplina: true, nome: 'Constância', marca: 'Semana cheia', valor: semanasCheias, texto: a => semanasCheias(a) + ' de 6 semanas cheias' },
   { id: 'forca', nome: 'Força', marca: 'Força bruta', valor: a => relativo(a, 'squat', 'deadlift'), texto: a => 'squat + deadlift ' + vezes(a, 'squat', 'deadlift') },
   { id: 'lpo', nome: 'LPO', marca: 'Barra rápida', valor: a => relativo(a, 'clean', 'snatch'), texto: a => 'clean + snatch ' + vezes(a, 'clean', 'snatch') },
@@ -513,7 +511,6 @@ const MEDALHAS = [
     valor: a => Math.min(DESAFIO_DIAS, diasSemana(a)) + (resultadoDesafio(a) != null ? 1 : 0), icone: 'M6 21V4h11l-2 4 2 4H6' },
   { id: 'meta', grupo: 'Minha meta', nome: 'Compromisso', niveis: [1, 3, 5], un: ['semana de meta cumprida', 'semanas de meta cumprida'], feito: 'Cumpriu a meta da semana', valor: a => metasCumpridas(a).length, icone: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.8v.4' },
   { id: 'presenca', grupo: 'Disciplina', nome: 'Presença', niveis: [7, 14, 21], un: ['treino', 'treinos'], valor: checkins, icone: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4' },
-  { id: 'horario', grupo: 'Disciplina', nome: 'No horário', niveis: [6, 12, 20], un: ['aula no horário', 'aulas no horário'], valor: a => a.pontuais, icone: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2' },
   { id: 'cheia', grupo: 'Disciplina', nome: 'Semana cheia', niveis: [2, 4, 6], un: ['semana cheia', 'semanas cheias'], valor: semanasCheias, icone: 'M5 19v-5M10 19v-8M15 19V8M20 19V5' },
   { id: 'sequencia', grupo: 'Disciplina', nome: 'Sem parar', niveis: [2, 4, 6], un: ['semana seguida', 'semanas seguidas'], valor: sequencia, icone: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-5 1-9z' },
   { id: 'parceria', grupo: 'Turma', nome: 'Parceria', niveis: [5, 15, 30], un: ['colega apoiado', 'colegas apoiados'], valor: respeitosDados, icone: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 5' },
@@ -636,7 +633,7 @@ let estado = {
 
 function aplicarCheckin() { // o check-in de hoje entra nos dados, e o ranking se refaz sozinho
   const a = eu();
-  if (estado.checkin && !a.dias[SEMANA_ATUAL][DIA_ATUAL]) { a.dias[SEMANA_ATUAL][DIA_ATUAL] = true; a.pontuais += 1; }
+  if (estado.checkin && !a.dias[SEMANA_ATUAL][DIA_ATUAL]) a.dias[SEMANA_ATUAL][DIA_ATUAL] = true;
 }
 function guardar() {
   try { localStorage.setItem('bsclub-estado', JSON.stringify(estado)); } catch (e) { /* sem armazenamento: segue sem lembrar */ }
@@ -769,10 +766,10 @@ function telaFeed() {
   const alvo = acima
     ? `Faltam <strong>${pontos(acima) - pontos(a) + 1} pts</strong> para passar <strong>${esc(acima.nome)}</strong> e subir para ${pos - 1}º.`
     : 'Você lidera a categoria. Segura a ponta até domingo.';
-  const ganho = PONTOS.checkin + PONTOS.pontual;
+  const ganho = PONTOS.checkin;
   let posts = FEED.slice();
   if (estado.checkin) posts.unshift({ id: 'meu', autor: EU, tipo: 'checkin', quando: 'agora', titulo: 'Fez o check-in de hoje',
-    marca: '+' + ganho + ' pts', detalhe: 'No horário · ' + WOD_HOJE, respeitos: 0, comentarios: [] });
+    marca: '+' + ganho + ' pts', detalhe: WOD_HOJE, respeitos: 0, comentarios: [] });
   posts = estado.meusPosts.map(f => ({ id: f.id, autor: EU, tipo: 'foto', quando: f.quando, titulo: f.legenda || 'Postou uma foto do treino',
     marca: '', detalhe: '', img: f.img, respeitos: 0, comentarios: [] })).concat(posts);
   const kHoje = estado.calorias.find(c => c.dia === DIA_ATUAL);
@@ -977,7 +974,7 @@ function telaPerfil() {
   <section class="cartao">
     <div class="rotulo">Presença na temporada</div>
     <div class="calendario"><div></div>${DIAS.map(d => `<div class="dia">${d}</div>`).join('')}${cal}</div>
-    <div class="legenda"><span><i class="sim"></i>Treinou</span><span><i></i>Não treinou</span><span>${a.pontuais} de ${checkins(a)} no horário</span></div>
+    <div class="legenda"><span><i class="sim"></i>Treinou</span><span><i></i>Não treinou</span></div>
   </section>
   <section class="cartao">
     <div class="grupo-med"><span class="rotulo">Testes da temporada</span><span class="sub">Nível ${esc(a.nivel.toLowerCase())}</span></div>
@@ -998,7 +995,6 @@ function telaPerfil() {
     <div class="rotulo">Como os pontos são contados</div>
     <div class="regras">
       <div><span>Cada treino com check-in</span><span>+${PONTOS.checkin}</span></div>
-      <div><span>Check-in no horário da aula</span><span>+${PONTOS.pontual}</span></div>
       <div><span>Semana com ${TREINOS_SEMANA_CHEIA} treinos ou mais</span><span>+${PONTOS.semanaCheia}</span></div>
       <div><span>Meta da semana cumprida, por dia prometido</span><span>+${PONTOS.metaPorDia}</span></div>
       <div><span>PR validado pelo coach</span><span>+${PONTOS.pr}</span></div>
