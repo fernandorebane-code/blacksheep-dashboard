@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa define a sua meta, faz o check-in do dia, reage e comenta nos treinos da turma, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa define a sua meta, faz o check-in do dia, reage e comenta nos treinos da turma, cria grupos fechados com os amigos, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), barra preta em cima, abas fixas embaixo.
@@ -238,6 +238,8 @@ button.quem .nome{text-decoration:underline;text-decoration-color:var(--divisori
 .compor img.relogio{object-fit:contain;background:var(--cinza-claro);}
 .aviso strong{color:var(--preto);font-weight:600;}
 .aviso{font-size:0.82rem;color:var(--cinza);background:var(--cinza-claro);border-left:6px solid var(--limao);padding:10px 12px;}
+.convite .linha2{margin-top:10px;}
+.lista .linha .quem.sub{font-size:0.85rem;}
 .conv-topo{display:flex;align-items:center;gap:10px;}
 .conv-topo .quem{flex:1;min-width:0;}
 .mini{background:var(--branco);border:1px solid var(--divisoria);color:var(--preto);padding:7px 11px;min-height:44px;font-size:0.72rem;font-weight:700;text-transform:uppercase;white-space:nowrap;}
@@ -274,7 +276,7 @@ input:focus,select:focus{border-color:var(--preto);outline:2px solid var(--preto
   <nav aria-label="Seções">
     <button type="button" data-aba="feed">Feed</button>
     <button type="button" data-aba="ranking">Ranking</button>
-    <button type="button" data-aba="mensagens">Mensagens</button>
+    <button type="button" data-aba="mensagens">Grupos</button>
     <button type="button" data-aba="perfil">Perfil</button>
   </nav>
 </div>
@@ -627,6 +629,9 @@ let estado = {
   ganhas: [], medalhasNovas: [],
   cardAberto: null, fotoCard: null, erroCard: '',
   fotoRelogio: null, kcalDigitado: '', erroKcal: '',
+  // grupos fechados: so quem aceitou o convite ve. membros e convidados sao ids de aluno; o proprio aluno fica implicito
+  grupos: [], convitesGrupo: [{ id: 'c1', nome: 'Turma das 6h', dono: 7, membros: [7, 12, 4, 9], msgs: [{ de: 12, texto: 'Quem treinar menos essa semana paga o café.' }, { de: 7, texto: 'Já fiz três. Podem preparar a carteira.' }] }],
+  grupoAberto: null, formGrupo: null, erroGrupo: '', rascunhoGrupo: '', denunciandoGrupo: false, saindoGrupo: false, destinoFoto: '',
   bloqueados: {}, denuncias: [], conversaAberta: null, denunciando: false, rascunhoMsg: '', erroMsg: '', erroComent: {},
   email: null, meusPosts: [], rascunhoFoto: null, legenda: '', aba: 'feed', respeitos: {}, comentarios: {}, rascunhos: {}, aberto: {}, checkin: false,
   soMinhaUnidade: false, metrica: 'pontos', sexo: 'M', idade: 'até 39', unidade: 'Todas' };
@@ -770,8 +775,7 @@ function telaFeed() {
   let posts = FEED.slice();
   if (estado.checkin) posts.unshift({ id: 'meu', autor: EU, tipo: 'checkin', quando: 'agora', titulo: 'Fez o check-in de hoje',
     marca: '+' + ganho + ' pts', detalhe: WOD_HOJE, respeitos: 0, comentarios: [] });
-  posts = estado.meusPosts.map(f => ({ id: f.id, autor: EU, tipo: 'foto', quando: f.quando, titulo: f.legenda || 'Postou uma foto do treino',
-    marca: '', detalhe: '', img: f.img, respeitos: 0, comentarios: [] })).concat(posts);
+  posts = estado.meusPosts.filter(f => !f.grupo).map(postFoto).concat(posts);
   const kHoje = estado.calorias.find(c => c.dia === DIA_ATUAL);
   if (kHoje) posts.unshift({ id: 'kcal-hoje', autor: EU, tipo: 'calorias', quando: 'agora', titulo: 'Lançou as calorias do treino',
     marca: kHoje.kcal + ' kcal', detalhe: 'Calorias ativas, com foto do relógio', img: kHoje.img, respeitos: 0, comentarios: [] });
@@ -802,13 +806,7 @@ function telaFeed() {
   </section>
   ${perguntando ? '' : cartaoMeta()}
   ${cartaoCalorias()}
-  <form class="compor" id="form-foto">
-    ${estado.rascunhoFoto ? `<img src="${estado.rascunhoFoto}" alt="Foto escolhida para postar">
-    <input id="legenda-foto" type="text" maxlength="120" placeholder="Escreva uma legenda" aria-label="Legenda da foto" value="${esc(estado.legenda)}">
-    <div class="linha2"><button class="btn2" type="button" data-acao="descartar-foto">Descartar</button><button class="btn" type="submit">Postar</button></div>`
-    : `<input class="arquivo" id="arquivo-foto" type="file" accept="image/*"><label class="btn2" for="arquivo-foto">Postar foto do treino</label>`}
-    ${estado.erroFoto ? `<p class="erro">${esc(estado.erroFoto)}</p>` : ''}
-  </form>
+  <form class="compor" id="form-foto">${composicaoFoto('')}</form>
   <div class="chips" role="group" aria-label="Filtro do feed">
     <button class="chip" type="button" data-acao="filtro-feed" data-v="0" aria-pressed="${!estado.soMinhaUnidade}">Todas as unidades</button>
     <button class="chip" type="button" data-acao="filtro-feed" data-v="1" aria-pressed="${estado.soMinhaUnidade}">Só ${esc(a.unidade)}</button>
@@ -816,6 +814,16 @@ function telaFeed() {
   ${posts.map(cartaoPost).join('') || '<p class="explica">Ninguém da sua unidade postou ainda hoje.</p>'}`;
 }
 
+const postFoto = f => ({ id: f.id, autor: EU, tipo: 'foto', quando: f.quando, titulo: f.legenda || 'Postou uma foto do treino', marca: '', detalhe: '', img: f.img, respeitos: 0, comentarios: [] });
+function composicaoFoto(grupo) { // no feed a pessoa escolhe quem ve; dentro do grupo a foto fica nele
+  const g = grupoPor(grupo);
+  return `${estado.rascunhoFoto ? `<img src="${estado.rascunhoFoto}" alt="Foto escolhida para postar">
+    <input id="legenda-foto" type="text" maxlength="120" placeholder="Escreva uma legenda" aria-label="Legenda da foto" value="${esc(estado.legenda)}">
+    ${g ? `<p class="sub">Só ${esc(g.nome)} vai ver.</p>` : estado.grupos.length ? `<label class="pergunta"><span class="rotulo">Quem vê</span><select id="sel-destino" data-campo="destinoFoto"><option value="">Todos os alunos</option>${estado.grupos.map(x => `<option value="${x.id}"${x.id === estado.destinoFoto ? ' selected' : ''}>Só ${esc(x.nome)}</option>`).join('')}</select></label>` : ''}
+    <div class="linha2"><button class="btn2" type="button" data-acao="descartar-foto">Descartar</button><button class="btn" type="submit">Postar</button></div>`
+    : `<input class="arquivo" id="arquivo-foto" type="file" accept="image/*"><label class="btn2" for="arquivo-foto">${g ? 'Postar foto no grupo' : 'Postar foto do treino'}</label>`}
+    ${estado.erroFoto ? `<p class="erro">${esc(estado.erroFoto)}</p>` : ''}`;
+}
 function cartaoPost(p) {
   const a = ATLETAS[p.autor], dei = !!estado.respeitos[p.id];
   const coments = p.comentarios.concat(estado.comentarios[p.id] || []);
@@ -1003,6 +1011,85 @@ function telaPerfil() {
   </section>`;
 }
 
+// ---------------------------------------------------------------------------
+// GRUPOS FECHADOS: ranking da semana, fotos e conversa que so os membros veem.
+// Entra so quem um membro convidar;
+// qualquer membro convida, e so quem criou tira alguem. Mesmo filtro de palavras e mesma denuncia das mensagens. Menor de idade fica fora.
+// ---------------------------------------------------------------------------
+const MAX_GRUPO = 10; // contando quem criou
+const podeConvidar = a => !a.eu && !a.menor && !estado.bloqueados[a.id];
+const grupoPor = id => estado.grupos.find(g => g.id === id);
+const pessoas = n => n + (n === 1 ? ' pessoa' : ' pessoas');
+function classificarGrupo(g) { // treinos da semana primeiro; empate decide pelos pontos da temporada
+  return [EU].concat(g.membros).map(id => ATLETAS[id]).sort((x, y) => diasSemana(y) - diasSemana(x) || pontos(y) - pontos(x));
+}
+function linhaGrupo(g) {
+  const pos = classificarGrupo(g).findIndex(a => a.eu) + 1, n = g.membros.length + 1;
+  return `<div class="linha"><button type="button" class="quem" data-acao="abrir-grupo" data-id="${g.id}"><div class="nome">${esc(g.nome)}</div>
+    <div class="sub">${pessoas(n)}${n > 1 ? ' · você está em ' + pos + 'º na semana' : ''}${g.convidados.length ? ' · ' + g.convidados.length + (g.convidados.length === 1 ? ' convite' : ' convites') + ' sem resposta' : ''}</div></button></div>`;
+}
+function linhaConvite(c) {
+  return `<div class="linha convite"><div class="quem"><div class="nome">${esc(c.nome)}</div>
+    <div class="sub">${esc(ATLETAS[c.dono].nome)} te convidou. No grupo: ${c.membros.map(id => esc(primeiroNome(ATLETAS[id].nome))).join(', ')}.</div>
+    <div class="linha2"><button class="btn2" type="button" data-acao="recusar-grupo" data-id="${c.id}">Recusar</button><button class="btn" type="button" data-acao="aceitar-grupo" data-id="${c.id}">Entrar</button></div></div></div>`;
+}
+function listaConvidar() { // refeita sozinha enquanto a pessoa digita, para o campo nao perder o foco
+  const f = estado.formGrupo, g = f.id ? grupoPor(f.id) : null, fora = g ? g.membros.concat(g.convidados) : [];
+  const busca = normalizar(f.busca || '').trim();
+  const nomes = ATLETAS.filter(a => podeConvidar(a) && !fora.includes(a.id) && (f.membros.includes(a.id) || (busca ? normalizar(a.nome).includes(busca) : a.unidade === eu().unidade)))
+    .sort((x, y) => f.membros.includes(y.id) - f.membros.includes(x.id) || x.nome.localeCompare(y.nome)).slice(0, Math.max(8, f.membros.length));
+  return nomes.map(a => `<button class="chip" type="button" data-acao="marcar-amigo" data-id="${a.id}" aria-pressed="${f.membros.includes(a.id)}">${esc(a.nome)}</button>`).join('') || '<p class="sub">Ninguém com esse nome.</p>';
+}
+function formGrupo() {
+  const f = estado.formGrupo;
+  return `<form class="compor" id="form-grupo" novalidate>
+    <h2>${f.id ? 'Convidar para ' + esc(grupoPor(f.id).nome) : 'Novo grupo'}</h2>
+    ${f.id ? '' : `<label class="pergunta"><span class="rotulo">Nome do grupo</span><input id="nome-grupo" type="text" maxlength="30" placeholder="Ex.: Turma das 6h" value="${esc(f.nome)}"></label>`}
+    <label class="pergunta"><span class="rotulo">Quem você quer chamar</span><input id="busca-amigo" type="text" autocomplete="off" placeholder="Busque pelo nome" value="${esc(f.busca || '')}"></label>
+    <div class="chips" id="lista-amigos" role="group" aria-label="Alunos para convidar">${listaConvidar()}</div>
+    <p class="sub">Até ${MAX_GRUPO} pessoas, contando você. Ninguém entra sem ser chamado por alguém do grupo, e cada um decide se aceita. Menor de idade não aparece aqui.</p>
+    ${estado.erroGrupo ? `<p class="erro">${esc(estado.erroGrupo)}</p>` : ''}
+    <div class="linha2"><button class="btn2" type="button" data-acao="cancelar-grupo">Cancelar</button><button class="btn" type="submit">${f.id ? 'Convidar' : 'Criar grupo'}</button></div>
+  </form>`;
+}
+function secaoGrupos() {
+  return `<div class="rotulo">Meus grupos${estado.convitesGrupo.length ? `<span class="selo-num">${estado.convitesGrupo.length}</span>` : ''}</div>
+  <div class="lista">${estado.convitesGrupo.map(linhaConvite).join('')}${estado.grupos.map(linhaGrupo).join('') || (estado.convitesGrupo.length ? '' : '<div class="linha"><div class="quem sub">Você ainda não tem grupo. Crie um e chame seus amigos.</div></div>')}</div>
+  <button class="btn2" type="button" data-acao="novo-grupo">Criar grupo</button>`;
+}
+function telaGrupo(g) {
+  const lista = classificarGrupo(g), meu = g.dono === EU, lotado = 1 + g.membros.length + g.convidados.length >= MAX_GRUPO;
+  const fotos = estado.meusPosts.filter(f => f.grupo === g.id).map(postFoto), msgs = g.msgs.filter(m => !estado.bloqueados[m.de]);
+  return `
+  <h2>${esc(g.nome)}</h2>
+  <p class="explica">Só quem está no grupo vê, e só entra quem o grupo chamar.</p>
+  <div class="linha2"><button class="mini" type="button" data-acao="voltar-msgs">Voltar</button>
+    ${g.membros.length ? '<button class="mini perigo" type="button" data-acao="denunciar-grupo">Denunciar</button>' : ''}
+    <button class="mini" type="button" data-acao="sair-grupo">Sair do grupo</button></div>
+  ${estado.saindoGrupo ? `<div class="denuncia"><p>Sair de <strong>${esc(g.nome)}</strong>? ${g.membros.length ? 'O grupo continua para os outros' + (meu ? ', e ' + esc(primeiroNome(ATLETAS[g.membros[0]].nome)) + ' passa a cuidar dele' : '') + '.' : 'Só você está nele, então o grupo acaba.'} As fotos que você postou aqui são apagadas.</p>
+    <div class="linha2"><button class="btn2" type="button" data-acao="ficar-grupo">Ficar</button><button class="btn" type="button" data-acao="confirmar-saida">Sair</button></div></div>` : ''}
+  ${estado.denunciandoGrupo ? `<form class="denuncia" id="form-denuncia-grupo">
+    <label class="pergunta"><span class="rotulo">Quem você está denunciando?</span><select id="quem-denuncia">${g.membros.map(id => `<option value="${id}">${esc(ATLETAS[id].nome)}</option>`).join('')}</select></label>
+    <label class="pergunta"><span class="rotulo">Por quê?</span><select id="motivo-grupo">${MOTIVOS_DENUNCIA.map(m => `<option>${m}</option>`).join('')}</select></label>
+    <p class="sub">A denúncia e as últimas mensagens do grupo chegam diretamente ao responsável, ${RESPONSAVEL}. A pessoa fica bloqueada para você.</p>
+    <div class="linha2"><button class="btn2" type="button" data-acao="cancelar-denuncia-grupo">Cancelar</button><button class="btn" type="submit">Enviar denúncia</button></div></form>` : ''}
+  <div class="lista"><div class="faixa"><span>Treinos da semana</span><span>Até domingo</span></div>
+    ${lista.map((a, i) => `<div class="linha${a.eu ? ' eu' : ''}"><div class="pos${i < 3 ? ' p' + (i + 1) : ''}">${i + 1}</div>${avatar(a)}
+      <button type="button" class="quem" data-acao="abrir-card" data-id="${a.id}"><div class="nome">${esc(a.nome)}${a.eu ? ' (você)' : ''}</div><div class="sub">${esc(a.unidade)} · ${pontos(a)} pts na temporada</div></button>
+      ${meu && !a.eu ? `<button class="mini" type="button" data-acao="tirar-membro" data-id="${a.id}" aria-label="Tirar ${esc(a.nome)} do grupo">Tirar</button>` : ''}
+      <div class="valor"><div class="v">${diasSemana(a)}</div></div></div>`).join('')}
+    ${g.convidados.map(id => `<div class="linha espera"><div class="pos">–</div>${avatar(ATLETAS[id])}<div class="quem"><div class="nome">${esc(ATLETAS[id].nome)}</div><div class="sub">Convite enviado</div></div>
+      <button class="mini" type="button" data-acao="simular-entrada" data-id="${id}">Protótipo: aceitar</button></div>`).join('')}</div>
+  ${!lotado ? '<button class="btn2" type="button" data-acao="convidar-mais">Chamar um amigo</button>' : ''}
+  <div class="rotulo">Fotos do grupo</div>
+  <form class="compor" id="form-foto">${composicaoFoto(g.id)}</form>
+  ${fotos.map(cartaoPost).join('')}
+  <div class="rotulo">Conversa</div>
+  <p class="aviso">Fechado para os outros alunos, mas não sem regra: qualquer insulto, assédio ou abuso denunciado chega diretamente ao responsável, <strong>${RESPONSAVEL}</strong>, que lê as mensagens denunciadas.</p>
+  <div class="baloes">${msgs.map(m => `<div class="balao${m.de === EU ? ' eu' : ''}">${m.de === EU ? '' : `<b>${esc(primeiroNome(ATLETAS[m.de].nome))}</b><br>`}${esc(m.texto)}</div>`).join('') || '<p class="sub">Nenhuma mensagem ainda.</p>'}</div>
+  <form class="form-coment" id="form-msg-grupo"><input id="campo-grupo" type="text" maxlength="280" placeholder="Escreva para o grupo" aria-label="Mensagem para o grupo" value="${esc(estado.rascunhoGrupo)}"><button type="submit">Enviar</button></form>
+  ${estado.erroGrupo ? `<p class="erro">${esc(estado.erroGrupo)}</p>` : ''}`;
+}
 function linhaConversa(id, sub) {
   const a = ATLETAS[id];
   return `<div class="linha">${avatar(a)}<button type="button" class="quem" data-acao="abrir-conversa" data-id="${id}">
@@ -1010,13 +1097,18 @@ function linhaConversa(id, sub) {
 }
 function telaMensagens() {
   if (estado.conversaAberta != null && ATLETAS[estado.conversaAberta]) return telaConversa(estado.conversaAberta);
+  const aberto = grupoPor(estado.grupoAberto);
+  if (estado.formGrupo) return formGrupo();
+  if (aberto) return telaGrupo(aberto);
   const ids = Object.keys(estado.conversas).filter(id => !estado.bloqueados[id]);
   const pedidos = ids.filter(id => estado.conversas[id].status === 'recebido');
   const ativas = ids.filter(id => ['aceita', 'enviado'].includes(estado.conversas[id].status));
   const bloq = Object.keys(estado.bloqueados);
   const ultima = id => { const m = estado.conversas[id].msgs; return m.length ? m[m.length - 1].texto : ''; };
   return `
-  <h2>Mensagens</h2>
+  <h2>Grupos</h2>
+  <p class="explica">Ranking, fotos e conversa só entre os seus amigos.</p>
+  ${secaoGrupos()}
   <p class="aviso">Toda conversa começa com um pedido, e você pode bloquear ou denunciar qualquer pessoa. Qualquer insulto, assédio ou abuso denunciado chega diretamente ao responsável, <strong>${RESPONSAVEL}</strong>, que fica ciente do que aconteceu e lê a conversa denunciada.</p>
   <div class="rotulo">Pedidos para conversar${pedidos.length ? `<span class="selo-num">${pedidos.length}</span>` : ''}</div>
   <div class="lista">${pedidos.map(id => linhaConversa(id, ultima(id))).join('') || '<div class="linha"><div class="quem sub">Nenhum pedido esperando.</div></div>'}</div>
@@ -1027,9 +1119,9 @@ function telaMensagens() {
     <button class="mini" type="button" data-acao="desbloquear" data-id="${id}">Desbloquear</button></div>`).join('')}</div>` : ''}
   ${estado.denuncias.length ? `<section class="cartao"><div class="rotulo">O que chega para ${RESPONSAVEL}</div>
     <p class="aviso">No app de verdade, cada denúncia abaixo vai na hora por e-mail e WhatsApp. No protótipo nada é enviado.</p>
-    ${estado.denuncias.map(d => `<div class="denuncia"><div><strong>${esc(eu().nome)}</strong> denunciou <strong>${esc(ATLETAS[d.quem].nome)}</strong> (${esc(ATLETAS[d.quem].unidade)})</div>
+    ${estado.denuncias.map(d => `<div class="denuncia"><div><strong>${esc(eu().nome)}</strong> denunciou <strong>${esc(ATLETAS[d.quem].nome)}</strong> (${esc(ATLETAS[d.quem].unidade)})${d.grupo ? ' no grupo <strong>' + esc(d.grupo) + '</strong>' : ''}</div>
       <div class="sub">Motivo: ${esc(d.motivo)} · ${esc(d.quando)}</div>
-      <div class="baloes">${d.trecho.map(m => `<div class="balao">${esc(m.de === 'eu' ? eu().nome : ATLETAS[d.quem].nome)}: ${esc(m.texto)}</div>`).join('') || '<div class="sub">Sem mensagens trocadas.</div>'}</div></div>`).join('')}
+      <div class="baloes">${d.trecho.map(m => `<div class="balao">${esc(m.nome || (m.de === 'eu' ? eu().nome : ATLETAS[d.quem].nome))}: ${esc(m.texto)}</div>`).join('') || '<div class="sub">Sem mensagens trocadas.</div>'}</div></div>`).join('')}
   </section>` : ''}`;
 }
 function telaConversa(id) {
@@ -1084,7 +1176,9 @@ function desenhar() {
   document.querySelectorAll('nav button').forEach(b => b.dataset.aba === estado.aba ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   guardar();
 }
+function limparGrupo() { estado.grupoAberto = null; estado.formGrupo = null; estado.erroGrupo = ''; estado.rascunhoGrupo = ''; estado.denunciandoGrupo = false; estado.saindoGrupo = false; estado.rascunhoFoto = null; estado.legenda = ''; estado.destinoFoto = ''; }
 function irPara(aba) {
+  limparGrupo(); // tambem larga a foto ainda nao postada: a do grupo nunca pode ir parar no feed aberto
   estado.aba = aba; estado.conversaAberta = null; estado.denunciando = false; estado.erroMsg = '';
   if (location.hash !== '#' + aba) { try { history.replaceState(null, '', '#' + aba); } catch (e) { location.hash = aba; } }
   desenhar(); window.scrollTo(0, 0);
@@ -1113,9 +1207,25 @@ document.addEventListener('click', ev => {
     case 'fechar-medalha': estado.medalhasNovas = []; break;
     case 'abrir-card': estado.cardAberto = +id; break;
     case 'fechar-card': estado.cardAberto = null; break;
-    case 'abrir-conversa': estado.conversaAberta = +id; estado.denunciando = false; estado.erroMsg = ''; estado.rascunhoMsg = ''; estado.aba = 'mensagens';
+    case 'abrir-conversa': limparGrupo(); estado.conversaAberta = +id; estado.denunciando = false; estado.erroMsg = ''; estado.rascunhoMsg = ''; estado.aba = 'mensagens';
       try { history.replaceState(null, '', '#mensagens'); } catch (e) { /* sem historico: segue */ } window.scrollTo(0, 0); break;
-    case 'voltar-msgs': estado.conversaAberta = null; estado.denunciando = false; break;
+    case 'novo-grupo': limparGrupo(); estado.formGrupo = { nome: '', membros: [], busca: '' }; window.scrollTo(0, 0); break;
+    case 'convidar-mais': { const g = estado.grupoAberto; limparGrupo(); estado.grupoAberto = g; estado.formGrupo = { id: g, membros: [], busca: '' }; window.scrollTo(0, 0); break; }
+    case 'cancelar-grupo': estado.formGrupo = null; estado.erroGrupo = ''; break;
+    case 'marcar-amigo': { const m = estado.formGrupo.membros, i = m.indexOf(+id); if (i >= 0) m.splice(i, 1); else m.push(+id); estado.erroGrupo = ''; break; }
+    case 'abrir-grupo': limparGrupo(); estado.grupoAberto = id; window.scrollTo(0, 0); break;
+    case 'aceitar-grupo': { const c = estado.convitesGrupo.find(x => x.id === id); if (!c) break;
+      estado.convitesGrupo = estado.convitesGrupo.filter(x => x.id !== id); limparGrupo();
+      estado.grupos.push({ id: c.id, nome: c.nome, dono: c.dono, membros: c.membros.filter(m => !estado.bloqueados[m]), convidados: [], msgs: c.msgs }); estado.grupoAberto = c.id; window.scrollTo(0, 0); break; }
+    case 'recusar-grupo': estado.convitesGrupo = estado.convitesGrupo.filter(x => x.id !== id); break;
+    case 'simular-entrada': { const g = grupoPor(estado.grupoAberto); g.convidados = g.convidados.filter(x => x !== +id); g.membros.push(+id); break; }
+    case 'tirar-membro': { const g = grupoPor(estado.grupoAberto); g.membros = g.membros.filter(x => x !== +id); break; }
+    case 'denunciar-grupo': estado.denunciandoGrupo = true; estado.saindoGrupo = false; break;
+    case 'cancelar-denuncia-grupo': estado.denunciandoGrupo = false; break;
+    case 'sair-grupo': estado.saindoGrupo = true; estado.denunciandoGrupo = false; break;
+    case 'ficar-grupo': estado.saindoGrupo = false; break;
+    case 'confirmar-saida': { const g = estado.grupoAberto; estado.grupos = estado.grupos.filter(x => x.id !== g); estado.meusPosts = estado.meusPosts.filter(f => f.grupo !== g); limparGrupo(); break; }
+    case 'voltar-msgs': limparGrupo(); estado.conversaAberta = null; estado.denunciando = false; break;
     case 'aceitar': estado.conversas[id].status = 'aceita'; break;
     case 'recusar': estado.conversas[id].status = 'recusada'; estado.conversaAberta = null; break;
     case 'simular-aceite': estado.conversas[id].status = 'aceita'; estado.conversas[id].msgs.push({ de: 'ele', texto: 'Aceito! Bora.' }); break;
@@ -1123,7 +1233,7 @@ document.addEventListener('click', ev => {
     case 'desbloquear': delete estado.bloqueados[id]; break;
     case 'denunciar': estado.denunciando = true; break;
     case 'cancelar-denuncia': estado.denunciando = false; break;
-    case 'descartar-foto': estado.rascunhoFoto = null; estado.legenda = ''; break;
+    case 'descartar-foto': estado.rascunhoFoto = null; estado.legenda = ''; estado.destinoFoto = ''; break;
     case 'sair': estado.email = null; estado.erroLogin = ''; estado.aba = 'feed'; break;
   }
   conferirMedalhas(antes);
@@ -1174,6 +1284,9 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'data-prova') { estado.rascunhoMeta.data = ev.target.value; return; }
   if (ev.target.id === 'valor-desafio') { estado.desafioDigitado = ev.target.value; return; }
   if (ev.target.id === 'kcal-treino') { estado.kcalDigitado = ev.target.value; return; }
+  if (ev.target.id === 'nome-grupo') { estado.formGrupo.nome = ev.target.value; return; }
+  if (ev.target.id === 'busca-amigo') { estado.formGrupo.busca = ev.target.value; document.getElementById('lista-amigos').innerHTML = listaConvidar(); return; }
+  if (ev.target.id === 'campo-grupo') { estado.rascunhoGrupo = ev.target.value; return; }
   if (ev.target.id === 'campo-msg') { estado.rascunhoMsg = ev.target.value; return; }
   const f = ev.target.closest('.form-coment'); if (f) { estado.rascunhos[f.dataset.id] = ev.target.value; guardar(); }
 });
@@ -1211,9 +1324,32 @@ document.addEventListener('submit', ev => {
     ev.preventDefault(); if (!estado.rascunhoFoto) return;
     const barrada = motivoBloqueio(estado.legenda); if (barrada) { estado.erroFoto = barrada; return desenhar(); }
     estado.erroFoto = '';
-    estado.meusPosts.unshift({ id: 'f' + Date.now(), img: estado.rascunhoFoto, legenda: estado.legenda.trim(), quando: 'agora' });
+    const aqui = estado.aba === 'mensagens' ? estado.grupoAberto : estado.destinoFoto, destino = grupoPor(aqui) ? aqui : ''; // sem grupo valido, a foto e publica e a tela diz isso
+    estado.meusPosts.unshift({ id: 'f' + Date.now(), img: estado.rascunhoFoto, legenda: estado.legenda.trim(), quando: 'agora', grupo: destino });
     estado.meusPosts = estado.meusPosts.slice(0, 6); // o navegador guarda pouco; no app de verdade a foto vai para o servidor
-    estado.rascunhoFoto = null; estado.legenda = ''; return desenhar();
+    estado.rascunhoFoto = null; estado.legenda = ''; estado.destinoFoto = ''; return desenhar();
+  }
+  if (ev.target.id === 'form-grupo') {
+    ev.preventDefault();
+    const f = estado.formGrupo, g = f.id ? grupoPor(f.id) : null, nome = (f.nome || '').trim(), jaTem = g ? 1 + g.membros.length + g.convidados.length : 1;
+    estado.erroGrupo = !g && !nome ? 'Dê um nome para o grupo.' : (!g && motivoBloqueio(nome)) || (!f.membros.length ? 'Escolha pelo menos uma pessoa.' : jaTem + f.membros.length > MAX_GRUPO ? `O grupo vai até ${MAX_GRUPO} pessoas, contando você.` : '');
+    if (estado.erroGrupo) return desenhar();
+    if (g) g.convidados = g.convidados.concat(f.membros);
+    else { const id = 'g' + Date.now(); estado.grupos.unshift({ id, nome, dono: EU, membros: [], convidados: f.membros, msgs: [] }); estado.grupoAberto = id; }
+    estado.formGrupo = null; desenhar(); return window.scrollTo(0, 0);
+  }
+  if (ev.target.id === 'form-msg-grupo') {
+    ev.preventDefault();
+    const texto = estado.rascunhoGrupo.trim(); if (!texto) return;
+    estado.erroGrupo = motivoBloqueio(texto) || '';
+    if (!estado.erroGrupo) { grupoPor(estado.grupoAberto).msgs.push({ de: EU, texto }); estado.rascunhoGrupo = ''; }
+    desenhar(); const campo = document.getElementById('campo-grupo'); if (campo) campo.focus(); return;
+  }
+  if (ev.target.id === 'form-denuncia-grupo') {
+    ev.preventDefault();
+    const g = grupoPor(estado.grupoAberto), quem = +document.getElementById('quem-denuncia').value;
+    estado.denuncias.unshift({ quem, grupo: g.nome, motivo: document.getElementById('motivo-grupo').value, quando: 'agora', trecho: g.msgs.slice(-10).map(m => ({ nome: ATLETAS[m.de].nome, texto: m.texto })) });
+    estado.bloqueados[quem] = true; limparGrupo(); desenhar(); return window.scrollTo(0, 0);
   }
   if (ev.target.id === 'form-msg') {
     ev.preventDefault();
@@ -1241,7 +1377,7 @@ document.addEventListener('submit', ev => {
   (estado.comentarios[id] = estado.comentarios[id] || []).push({ autor: eu().nome, texto });
   estado.rascunhos[id] = ''; desenhar();
 });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TELAS[h] && h !== estado.aba) { estado.aba = h; desenhar(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TELAS[h] && h !== estado.aba) { limparGrupo(); estado.aba = h; desenhar(); } });
 
 // ---------------------------------------------------------------------------
 // PARTIDA: recupera o que o aluno ja tinha feito (republicacao da pagina ou visita anterior)
