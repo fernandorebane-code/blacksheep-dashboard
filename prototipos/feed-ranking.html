@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacksheep Club</title>
-<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa define a sua meta, faz o check-in do dia, reage e comenta nos treinos da turma, cria grupos fechados com os amigos, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com oito atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
+<meta name="claude:search" content="Protótipo de app para alunos de academia de CrossFit com feed de treinos, ranking por temporada e perfil do aluno. A pessoa define a sua meta, faz o check-in do dia, reage e comenta nos treinos da turma, entra em desafios de 30 dias lançados pela academia, cria grupos fechados com os amigos, compara pontos, frequência, evolução, calorias e o desafio da semana por sexo, idade e unidade, lança as calorias do treino com foto do relógio, e abre o card de cada atleta, com sete atributos e nota, e ganha medalhas de bronze, prata e ouro. Visual branco com destaque verde-limão, pensado para celular. Todos os nomes e números são fictícios.">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 /* Layout: coluna unica de celular (ate 560px), barra preta em cima, abas fixas embaixo.
@@ -174,6 +174,11 @@ nav[hidden]{display:none;}
 .meta-form{border-color:var(--divisoria);}
 
 .meta-form input[type=date]{background:var(--cinza-claro);border:1px solid var(--divisoria);padding:11px 10px;width:100%;}
+.mes{display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--divisoria);padding-bottom:14px;}
+.mes .nome{font-weight:700;}
+.mes .sub strong{color:var(--preto);}
+.novo-mes{display:flex;flex-direction:column;gap:12px;border-top:2px solid var(--preto);padding-top:14px;}
+.novo-mes input{background:var(--branco);border:1px solid var(--divisoria);padding:11px 10px;min-height:44px;width:100%;}
 /* desafio da semana */
 .passos{display:flex;flex-direction:column;gap:6px;font-size:0.88rem;}
 .passos div{display:flex;align-items:center;gap:9px;}
@@ -320,6 +325,12 @@ const TREINOS_SEMANA_CHEIA = 3;
 const DESAFIO_DIAS = 3;
 const DESAFIO = { nome: 'AMRAP de 12 minutos', un: 'reps', min: 1, max: 500, wod: ['12 deadlifts', '9 burpees sobre a barra', '6 hang power cleans'],
   cargas: { 'RX': '70 kg homens / 47,5 kg mulheres', 'Intermediário': '50 kg homens / 35 kg mulheres', 'Iniciante': '30 kg homens / 20 kg mulheres' }, proximo: 'WOD com remo e wall ball' };
+// Desafio do mes: lancado pela Blacksheep, 30 dias, entra quem quiser. 'treino' marca sozinho pelo check-in;
+// 'habito' e a palavra do aluno, por isso da medalha mas nao da ponto no ranking.
+// Falhar um dia nao zera: conta o total de dias cumpridos.
+const DIAS_MES = 30, NIVEIS_MES = [15, 23, 30];
+const nivelMes = d => NIVEIS_MES.filter(n => d.feitos >= n).length;
+const melhorMes = () => Math.max(0, ...estado.desafiosMes.filter(d => d.entrou).map(d => d.feitos));
 const diasSemana = a => a.dias[SEMANA_ATUAL].filter(Boolean).length;
 const resultadoDesafio = a => a.eu ? estado.desafio : a.desafio;
 const escalaDesafio = a => a.eu ? estado.desafioEscala : a.nivel;
@@ -512,6 +523,7 @@ const MEDALHAS = [
   { id: 'desafio', grupo: 'Desafio da semana', nome: 'Desafio feito', niveis: [DESAFIO_DIAS + 1], un: ['etapa', 'etapas'], feito: 'Fez o WOD e treinou ' + DESAFIO_DIAS + ' dias na semana',
     valor: a => Math.min(DESAFIO_DIAS, diasSemana(a)) + (resultadoDesafio(a) != null ? 1 : 0), icone: 'M6 21V4h11l-2 4 2 4H6' },
   { id: 'meta', grupo: 'Minha meta', nome: 'Compromisso', niveis: [1, 3, 5], un: ['semana de meta cumprida', 'semanas de meta cumprida'], feito: 'Cumpriu a meta da semana', valor: a => metasCumpridas(a).length, icone: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.8v.4' },
+  { id: 'mensal', grupo: 'Desafio do mês', nome: 'Trinta dias', niveis: NIVEIS_MES, un: ['dia cumprido', 'dias cumpridos'], valor: a => a.eu ? melhorMes() : a.desafioMes, icone: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M8.500 14h1M11.500 14h1M14.500 14h1M8.500 17h1M11.500 17h1' },
   { id: 'presenca', grupo: 'Disciplina', nome: 'Presença', niveis: [7, 14, 21], un: ['treino', 'treinos'], valor: checkins, icone: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4' },
   { id: 'cheia', grupo: 'Disciplina', nome: 'Semana cheia', niveis: [2, 4, 6], un: ['semana cheia', 'semanas cheias'], valor: semanasCheias, icone: 'M5 19v-5M10 19v-8M15 19V8M20 19V5' },
   { id: 'sequencia', grupo: 'Disciplina', nome: 'Sem parar', niveis: [2, 4, 6], un: ['semana seguida', 'semanas seguidas'], valor: sequencia, icone: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-5 1-9z' },
@@ -586,6 +598,8 @@ ATLETAS.forEach(a => {
 const rndMeta = sorteador(3131);
 ATLETAS.forEach(a => { const d = 2 + Math.floor(rndMeta() * 4), tem = rndMeta() < 0.8;
   a.metaCumpridas = a.eu || !tem ? [] : a.dias.map((x, semana) => ({ semana, pts: pontosMetaSemana(d), ok: x.filter(Boolean).length >= d })).filter(m => m.ok); });
+const rndMes = sorteador(1717);
+ATLETAS.forEach(a => { a.desafioMes = rndMes() < 0.5 ? Math.floor(rndMes() * 31) : 0; });
 const rndDesafio = sorteador(909), BASE_DESAFIO = { 'Iniciante': 125, 'Intermediário': 155, 'RX': 185 };
 ATLETAS.forEach(a => { const r = Math.round(BASE_DESAFIO[a.nivel] * (a.sexo === 'F' ? 0.92 : 1) * (1 - Math.max(0, a.idade - 35) * 0.008) * (0.85 + rndDesafio() * 0.3)); a.desafio = !a.eu && rndDesafio() < 0.75 ? r : null; });
 const rndTurma = sorteador(4242);
@@ -629,6 +643,13 @@ let estado = {
   ganhas: [], medalhasNovas: [],
   cardAberto: null, fotoCard: null, erroCard: '',
   fotoRelogio: null, kcalDigitado: '', erroKcal: '',
+  // desafios do mes: dia = em que dia do desafio estamos; feitos inclui hoje quando hoje = true
+  desafiosMes: [
+    { id: 'm1', nome: '30 dias de treino', regra: 'Um check-in por dia.', tipo: 'treino', gente: 86, dia: 1, feitos: 0, hoje: false, entrou: false },
+    { id: 'm2', nome: '30 dias dormindo antes das 22h', regra: 'Na cama e sem celular antes das 22h.', tipo: 'habito', gente: 41, dia: 1, feitos: 0, hoje: false, entrou: false },
+    { id: 'm3', nome: '30 dias sem refrigerante', regra: 'Nem normal, nem zero.', tipo: 'habito', gente: 57, dia: 1, feitos: 0, hoje: false, entrou: false },
+  ],
+  novoDesafio: { nome: '', regra: '', tipo: 'habito' }, erroNovoDesafio: '', avisoNovoDesafio: '',
   // grupos fechados: so quem aceitou o convite ve. membros e convidados sao ids de aluno; o proprio aluno fica implicito
   grupos: [], convitesGrupo: [{ id: 'c1', nome: 'Turma das 6h', dono: 7, membros: [7, 12, 4, 9], msgs: [{ de: 12, texto: 'Quem treinar menos essa semana paga o café.' }, { de: 7, texto: 'Já fiz três. Podem preparar a carteira.' }] }],
   grupoAberto: null, formGrupo: null, erroGrupo: '', rascunhoGrupo: '', denunciandoGrupo: false, saindoGrupo: false, destinoFoto: '',
@@ -640,6 +661,8 @@ function aplicarCheckin() { // o check-in de hoje entra nos dados, e o ranking s
   const a = eu();
   if (estado.checkin && !a.dias[SEMANA_ATUAL][DIA_ATUAL]) a.dias[SEMANA_ATUAL][DIA_ATUAL] = true;
 }
+function marcarMes(d, sim) { if (d.hoje === sim) return; d.hoje = sim; d.feitos += sim ? 1 : -1; }
+function marcarTreinosMes() { if (estado.checkin) estado.desafiosMes.forEach(d => { if (d.entrou && d.tipo === 'treino') marcarMes(d, true); }); }
 function guardar() {
   try { localStorage.setItem('bsclub-estado', JSON.stringify(estado)); } catch (e) { /* sem armazenamento: segue sem lembrar */ }
 }
@@ -765,6 +788,42 @@ function cartaoMeta() {
     ${progressoMeta().map(l => `<p class="alvo">${l}</p>`).join('')}
   </section>`;
 }
+const NOME_NIVEL = ['', 'bronze', 'prata', 'ouro'];
+function linhaMes(d) {
+  const n = nivelMes(d), prox = NIVEIS_MES[n], acabou = d.dia >= DIAS_MES && d.hoje;
+  const gente = d.gente + (d.entrou ? 1 : 0);
+  if (!d.entrou) return `<div class="mes"><div class="nome">${esc(d.nome)}</div><div class="sub">${esc(d.regra)}${gente ? ` ${gente} ${gente === 1 ? 'aluno está' : 'alunos estão'} dentro.` : ' Seja o primeiro a entrar.'}</div>
+    <button class="btn2" type="button" data-acao="entrar-mes" data-id="${d.id}">Entrar no desafio</button></div>`;
+  return `<div class="mes"><div class="grupo-med"><span class="nome">${esc(d.nome)}</span>${n ? `<span class="tipo${n === 3 ? ' pr' : ''}">${NOME_NIVEL[n]}</span>` : ''}</div>
+    <div class="barra" role="progressbar" aria-label="Dias cumpridos" aria-valuemin="0" aria-valuemax="${DIAS_MES}" aria-valuenow="${d.feitos}"><i style="width:${Math.round(d.feitos / DIAS_MES * 100)}%"></i></div>
+    <div class="sub"><strong>${d.feitos} de ${DIAS_MES}</strong> dias · hoje é o dia ${d.dia}. ${acabou ? 'Desafio encerrado.' : prox - d.feitos > DIAS_MES - d.dia + (d.hoje ? 0 : 1) ? 'Siga até o fim: cada dia conta.' : `${prox - d.feitos === 1 ? 'Falta 1 dia' : 'Faltam ' + (prox - d.feitos) + ' dias'} para o ${NOME_NIVEL[n + 1]}.`}</div>
+    ${d.tipo === 'treino' ? `<p class="alvo">${d.hoje ? '<strong>Hoje cumprido</strong> pelo seu check-in.' : 'Marca sozinho quando você faz o check-in.'}</p>`
+      : `<button class="btn2" type="button" data-acao="cumpri-mes" data-id="${d.id}" aria-pressed="${d.hoje}">${d.hoje ? 'Hoje cumprido (desfazer)' : 'Cumpri hoje'}</button>`}
+    <div class="linha2">${d.dia < DIAS_MES ? `<button class="mini" type="button" data-acao="simular-mes" data-id="${d.id}">Protótipo: +7 dias</button>` : ''}<button class="mini" type="button" data-acao="sair-mes" data-id="${d.id}">Sair do desafio</button></div></div>`;
+}
+function cartaoMes() {
+  if (!estado.desafiosMes.length) return '';
+  return `<section class="cartao" id="desafios-mes"><div class="grupo-med"><span class="rotulo">Desafios do mês</span><span class="sub">30 dias</span></div>
+    ${estado.desafiosMes.map(linhaMes).join('')}
+    <p class="sub">Lançados pela Blacksheep. Bronze com ${NIVEIS_MES[0]} dias, prata com ${NIVEIS_MES[1]} e ouro com ${NIVEIS_MES[2]}. Falhou um dia? Não zera.</p></section>`;
+}
+function areaBlacksheep() {
+  const f = estado.novoDesafio;
+  return `<section class="cartao" id="area-blacksheep"><div class="grupo-med"><span class="rotulo">Área da Blacksheep</span><span class="sub">Só a equipe vê</span></div>
+    <p class="aviso">No app de verdade só a equipe abre esta parte. No protótipo ela aparece para você testar.</p>
+    ${estado.desafiosMes.map(d => `<div class="grupo-med"><span><strong>${esc(d.nome)}</strong><br><span class="sub">${d.gente + (d.entrou ? 1 : 0)} dentro · ${d.tipo === 'treino' ? 'marca pelo check-in' : 'o aluno marca'}</span></span>
+      <button class="mini" type="button" data-acao="encerrar-mes" data-id="${d.id}" aria-label="Encerrar ${esc(d.nome)}">Encerrar</button></div>`).join('')}
+    <form class="novo-mes" id="form-mes" novalidate><h2>Lançar desafio</h2>
+      <label class="pergunta"><span class="rotulo">Nome</span><input id="nome-mes" type="text" maxlength="45" placeholder="Ex.: 30 dias sem álcool" value="${esc(f.nome)}"></label>
+      <label class="pergunta"><span class="rotulo">Regra em uma frase</span><input id="regra-mes" type="text" maxlength="90" placeholder="O que conta e o que não conta" value="${esc(f.regra)}"></label>
+      <div class="chips" role="group" aria-label="Como marca o dia">
+        <button class="chip" type="button" data-acao="tipo-mes" data-v="habito" aria-pressed="${f.tipo === 'habito'}">O aluno marca</button>
+        <button class="chip" type="button" data-acao="tipo-mes" data-v="treino" aria-pressed="${f.tipo === 'treino'}">Pelo check-in</button></div>
+      ${estado.erroNovoDesafio ? `<p class="erro">${esc(estado.erroNovoDesafio)}</p>` : ''}
+      ${estado.avisoNovoDesafio ? `<p class="alvo"><strong>${esc(estado.avisoNovoDesafio)}</strong></p>` : ''}
+      <button class="btn" type="submit">Lançar para os alunos</button></form>
+  </section>`;
+}
 function telaFeed() {
   const a = eu(), { pos, lista } = posicaoDe(a, 'pontos');
   const acima = lista[pos - 2];
@@ -805,6 +864,7 @@ function telaFeed() {
     <button class="btn2" type="button" data-acao="ver-desafio">Desafio da semana: ${DESAFIO.nome}</button>
   </section>
   ${perguntando ? '' : cartaoMeta()}
+  ${cartaoMes()}
   ${cartaoCalorias()}
   <form class="compor" id="form-foto">${composicaoFoto('')}</form>
   <div class="chips" role="group" aria-label="Filtro do feed">
@@ -1008,7 +1068,8 @@ function telaPerfil() {
       <div><span>PR validado pelo coach</span><span>+${PONTOS.pr}</span></div>
       <div><span>Cada 1% de evolução nos testes</span><span>+${PONTOS.evolucao}</span></div>
     </div>
-  </section>`;
+  </section>
+  ${areaBlacksheep()}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1177,7 +1238,9 @@ function desenhar() {
   guardar();
 }
 function limparGrupo() { estado.grupoAberto = null; estado.formGrupo = null; estado.erroGrupo = ''; estado.rascunhoGrupo = ''; estado.denunciandoGrupo = false; estado.saindoGrupo = false; estado.rascunhoFoto = null; estado.legenda = ''; estado.destinoFoto = ''; }
+const desafioMes = id => estado.desafiosMes.find(d => d.id === id);
 function irPara(aba) {
+  estado.erroNovoDesafio = ''; estado.avisoNovoDesafio = '';
   limparGrupo(); // tambem larga a foto ainda nao postada: a do grupo nunca pode ir parar no feed aberto
   estado.aba = aba; estado.conversaAberta = null; estado.denunciando = false; estado.erroMsg = '';
   if (location.hash !== '#' + aba) { try { history.replaceState(null, '', '#' + aba); } catch (e) { location.hash = aba; } }
@@ -1192,7 +1255,13 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-acao]'); if (!b) return;
   const id = b.dataset.id, antes = niveisDe(eu());
   switch (b.dataset.acao) {
-    case 'checkin': estado.checkin = true; aplicarCheckin(); break;
+    case 'checkin': estado.checkin = true; aplicarCheckin(); marcarTreinosMes(); break;
+    case 'entrar-mes': desafioMes(id).entrou = true; marcarTreinosMes(); break;
+    case 'cumpri-mes': { const d = desafioMes(id); marcarMes(d, !d.hoje); break; }
+    case 'sair-mes': Object.assign(desafioMes(id), { entrou: false, dia: 1, feitos: 0, hoje: false }); break;
+    case 'simular-mes': { const d = desafioMes(id), n = Math.min(7, DIAS_MES - d.dia); d.dia += n; d.feitos += n; break; }
+    case 'encerrar-mes': estado.desafiosMes = estado.desafiosMes.filter(d => d.id !== id); estado.avisoNovoDesafio = ''; break;
+    case 'tipo-mes': estado.novoDesafio.tipo = b.dataset.v; break;
     case 'filtro-feed': estado.soMinhaUnidade = b.dataset.v === '1'; break;
     case 'respeito': estado.respeitos[id] = !estado.respeitos[id]; break;
     case 'abrir': estado.aberto[id] = !estado.aberto[id]; break;
@@ -1284,6 +1353,8 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'data-prova') { estado.rascunhoMeta.data = ev.target.value; return; }
   if (ev.target.id === 'valor-desafio') { estado.desafioDigitado = ev.target.value; return; }
   if (ev.target.id === 'kcal-treino') { estado.kcalDigitado = ev.target.value; return; }
+  if (ev.target.id === 'nome-mes') { estado.novoDesafio.nome = ev.target.value; return; }
+  if (ev.target.id === 'regra-mes') { estado.novoDesafio.regra = ev.target.value; return; }
   if (ev.target.id === 'nome-grupo') { estado.formGrupo.nome = ev.target.value; return; }
   if (ev.target.id === 'busca-amigo') { estado.formGrupo.busca = ev.target.value; document.getElementById('lista-amigos').innerHTML = listaConvidar(); return; }
   if (ev.target.id === 'campo-grupo') { estado.rascunhoGrupo = ev.target.value; return; }
@@ -1328,6 +1399,17 @@ document.addEventListener('submit', ev => {
     estado.meusPosts.unshift({ id: 'f' + Date.now(), img: estado.rascunhoFoto, legenda: estado.legenda.trim(), quando: 'agora', grupo: destino });
     estado.meusPosts = estado.meusPosts.slice(0, 6); // o navegador guarda pouco; no app de verdade a foto vai para o servidor
     estado.rascunhoFoto = null; estado.legenda = ''; estado.destinoFoto = ''; return desenhar();
+  }
+  if (ev.target.id === 'form-mes') {
+    ev.preventDefault();
+    const f = estado.novoDesafio, nome = f.nome.trim(), regra = f.regra.trim();
+    estado.avisoNovoDesafio = '';
+    estado.erroNovoDesafio = !nome ? 'Dê um nome para o desafio.' : !regra ? 'Escreva a regra, para ninguém discutir o que conta.' : '';
+    if (!estado.erroNovoDesafio) {
+      estado.desafiosMes.unshift({ id: 'm' + Date.now(), nome, regra: /[.!?]$/.test(regra) ? regra : regra + '.', tipo: f.tipo, gente: 0, dia: 1, feitos: 0, hoje: false, entrou: false });
+      estado.novoDesafio = { nome: '', regra: '', tipo: 'habito' }; estado.avisoNovoDesafio = 'Lançado. Já aparece no feed dos alunos.';
+    }
+    return desenhar();
   }
   if (ev.target.id === 'form-grupo') {
     ev.preventDefault();
