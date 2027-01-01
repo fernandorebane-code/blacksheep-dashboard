@@ -528,7 +528,7 @@ body.restrito .so-dono { display: none !important; }
 
   <!-- TAB 2: HISTORICO -->
   <div id="historico" class="tab-content">
-    <div class="period-label">HISTORICO 2026</div>
+    <div class="period-label" id="historicoLabel">HISTORICO</div>
 
     <div class="section-title">RESULTADO POR UNIDADE</div>
     <div style="margin-bottom:1rem;display:flex;gap:0.8rem;flex-wrap:wrap">
@@ -536,13 +536,13 @@ body.restrito .so-dono { display: none !important; }
         <option value="TODAS">TODAS AS UNIDADES</option>
       </select>
       <select id="filtroMes" style="background:var(--surface2);color:var(--white);border:1px solid var(--border);padding:0.5rem 0.8rem;font-family:'DM Sans',sans-serif;font-size:0.82rem;cursor:pointer;outline:none;min-width:180px">
-        <option value="ANO">ANO INTEIRO</option>
+        <option value="ANO">ULTIMOS 12 MESES</option>
       </select>
     </div>
     <div class="kpi-row" id="filtroKpiRow"></div>
     <div class="unit-grid" id="filtroUnitGrid"></div>
 
-    <div class="section-title">EVOLUCAO DA RECEITA NO ANO</div>
+    <div class="section-title">EVOLUCAO DA RECEITA</div>
     <div id="historicoGraficoWrap"><div class="empty-state">---</div></div>
     <div class="section-title">RECEITA GYMPASS POR UNIDADE</div>
     <div id="historicoGympassWrap"><div class="empty-state">Clique para carregar dados do historico</div></div>
@@ -1255,19 +1255,23 @@ async function fetchDashboardData(periodo) {
 }
 
 // --- SELECTOR ---
+// Primeiro mes com dado no dashboard. A lista vai dele ate o mes corrente e atravessa a virada
+// do ano: antes so contava os meses do ano corrente, e em 1o de janeiro dezembro sumia.
+const PRIMEIRO_MES = '2026-01';
+function mesesDoDash() {
+  const lista = [];
+  for (let p = mesAtualStr(); p >= PRIMEIRO_MES; p = vdMesMenos(p, 1)) lista.push(p);
+  return lista;   // do mais novo pro mais antigo
+}
 function initSelector() {
   const sel = document.getElementById('mesSelector');
-  const now = new Date();
-  const year = now.getFullYear();
-  const curMonth = now.getMonth() + 1;
   sel.innerHTML = '';
-  for (let m = curMonth; m >= 1; m--) {
-    const val = `${year}-${String(m).padStart(2,'0')}`;
+  mesesDoDash().forEach(val => {
     const opt = document.createElement('option');
     opt.value = val;
-    opt.textContent = `${MESES_ABREV[String(m).padStart(2,'0')]} ${year}`;
+    opt.textContent = `${MESES_ABREV[val.slice(5)]} ${val.slice(0, 4)}`;
     sel.appendChild(opt);
-  }
+  });
   sel.value = mesAtualStr();
   sel.addEventListener('change', () => {
     if (dashPerfil === 'personal' && !dashAbas) return carregarPersonal();
@@ -1659,21 +1663,10 @@ function renderDetalhes(resp) {
 async function carregarHistorico() {
   if (historicoCarregado) return;
   showLoading();
-  const now = new Date();
-  const year = now.getFullYear();
-  const curMonth = now.getMonth() + 1;
-  const meses = [];
-  for (let m = 1; m < curMonth; m++) {
-    meses.push(`${year}-${String(m).padStart(2,'0')}`);
-  }
-  if (meses.length === 0) {
-    document.getElementById('historicoTableWrap').innerHTML = '<div class="empty-state">Nenhum mes completo ainda</div>';
-    document.getElementById('historicoGympassWrap').innerHTML = '';
-    document.getElementById('historicoTotalpassWrap').innerHTML = '';
-    document.getElementById('historicoCheckinsWrap').innerHTML = '';
-    hideLoading();
-    return;
-  }
+  // os ultimos 12 meses fechados, do mais antigo pro mais novo (o corrente fica de fora)
+  const meses = mesesDoDash().slice(1, 13).reverse();
+  const rotulo = p => `${MESES_ABREV[p.slice(5)]} ${p.slice(0, 4)}`;
+  document.getElementById('historicoLabel').textContent = `HISTORICO \u2014 ${rotulo(meses[0])} A ${rotulo(meses[meses.length - 1])}`;
 
   try {
     const results = await Promise.all(meses.map(m => fetchDashboardData(m).catch(() => null)));
@@ -1865,7 +1858,8 @@ function renderHistorico(meses) {
 
   UNIDADES.forEach(nome => {
     // a cota muda por vigencia, entao a % vai em cada celula em vez de uma coluna fixa
-    const pctAtual = cotasTP(meses[meses.length - 1])[nome] || 0;
+    // mes calculado pela planilha (pct null) nao tem cota: a coluna fica com traco
+    const pctAtual = rateioMes[rateioMes.length - 1][nome].pct || 0;
     tHtml += `<tr><td>${nome}</td><td class="mono" style="color:var(--gray)">${pctAtual > 0 ? (pctAtual * 100) + '%' : '\u2014'}</td>`;
     meses.forEach((m, i) => {
       const { pct, capturado, devido, diff } = rateioMes[i][nome];
@@ -1876,13 +1870,13 @@ function renderHistorico(meses) {
       } else {
         const diffLabel = diff > 0 ? `receber ${fmtMoeda(diff)}` : diff < 0 ? `pagar ${fmtMoeda(Math.abs(diff))}` : 'ok';
         const diffColor = diff > 0 ? 'var(--green)' : diff < 0 ? 'var(--red)' : 'var(--gray)';
-        tHtml += `<td class="mono">${fmtMoeda(devido)} <span style="color:var(--gray);font-size:0.62rem">${(pct*100).toFixed(0)}%</span><br><span style="color:var(--gray);font-size:0.72rem">faturou ${fmtMoeda(capturado)}</span><br><span style="color:${diffColor};font-size:0.68rem;font-weight:600">${diffLabel}</span></td>`;
+        tHtml += `<td class="mono">${fmtMoeda(devido)} ${pct ? `<span style="color:var(--gray);font-size:0.62rem">${(pct*100).toFixed(0)}%</span>` : ''}<br><span style="color:var(--gray);font-size:0.72rem">faturou ${fmtMoeda(capturado)}</span><br><span style="color:${diffColor};font-size:0.68rem;font-weight:600">${diffLabel}</span></td>`;
       }
     });
     tHtml += '</tr>';
   });
 
-  tHtml += '<tr class="total-row"><td>TOTAL</td><td class="mono">100%</td>';
+  tHtml += '<tr class="total-row"><td>TOTAL</td><td class="mono">\u2014</td>';
   tTotals.forEach(t => { tHtml += `<td class="mono">${fmtMoeda(t)}</td>`; });
   tHtml += '</tr></table>';
   tWrap.innerHTML = tHtml;
@@ -1938,7 +1932,7 @@ function renderHistorico(meses) {
   const selMes = document.getElementById('filtroMes');
   // Rebuild month options each time
   const currentMesVal = selMes.value;
-  selMes.innerHTML = '<option value="ANO">ANO INTEIRO</option>';
+  selMes.innerHTML = '<option value="ANO">ULTIMOS 12 MESES</option>';
   meses.forEach(m => {
     const mm = m.split('-')[1];
     const opt = document.createElement('option');
@@ -1990,7 +1984,7 @@ function renderResultadoUnidade(meses) {
 
   // KPI cards
   const kpiRow = document.getElementById('filtroKpiRow');
-  const labelPeriodo = isAno ? 'Ano' : '';
+  const labelPeriodo = isAno ? '12 meses' : '';
   kpiRow.innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Gympass ${labelPeriodo}</div><div class="kpi-value">${fmtMoeda(grandTotals.gympass)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Totalpass ${labelPeriodo}</div><div class="kpi-value">${fmtMoeda(grandTotals.totalpass)}</div></div>
